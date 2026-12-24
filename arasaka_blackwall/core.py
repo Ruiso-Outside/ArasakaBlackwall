@@ -30,6 +30,21 @@ _home = os.environ.get("ARASAKA_BLACKWALL_HOME")
 HOME = Path(_home) if _home else Path.home()
 
 
+def save_text(path: Path, text: str):
+    """Grava ao lado e so entao troca: se o PC desligar no meio, o arquivo antigo continua inteiro."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    try:
+        os.replace(tmp, path)
+    except PermissionError:              # Windows: outro programa esta lendo o arquivo neste instante
+        path.write_text(text, encoding="utf-8")
+        tmp.unlink(missing_ok=True)
+
+
 def _config_home() -> Path:
     """Configuracoes: %APPDATA% no Windows, ~/.config (XDG) no Linux. Com a pasta pessoal trocada (testes), fica nela."""
     if sys.platform == "win32" and HOME == Path.home():
@@ -203,8 +218,7 @@ class Config:
 
     def __setitem__(self, k, v):
         self.data[k] = v
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
+        save_text(self.path, json.dumps(self.data, indent=2, ensure_ascii=False))
 
     @property
     def vm_dir(self) -> Path:
@@ -299,8 +313,7 @@ class VM:
     shot_path = property(lambda self: self.path / "screen.ppm")
 
     def save(self):
-        self.path.mkdir(parents=True, exist_ok=True)
-        (self.path / "vm.json").write_text(json.dumps(self.meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        save_text(self.path / "vm.json", json.dumps(self.meta, indent=2, ensure_ascii=False))
 
     def summary(self) -> str:
         m = self.meta
