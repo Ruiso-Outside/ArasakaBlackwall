@@ -1,14 +1,15 @@
 """
-ARASAKA BLACKWALL // interface (PySide6 / Qt 6).
+Miragem: interface (PySide6 / Qt 6).
 """
 from __future__ import annotations
 
+import math
 import sys
 import time
 from pathlib import Path
 
 from PySide6.QtCore import QPointF, QProcess, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QLinearGradient, QPainter, QPen
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
@@ -17,24 +18,17 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
 from . import core
 from . import fx
 from .core import APP_NAME, VERSION, VM, Config
-from .kit import (BG2, FG, FONTS, LINE, MUTED, RED, RED_HI, BaseDialog, CutFrame, HudHeader, Indicator, Page,
-                  SidebarBrand, StatusCard, button, label, load_fonts, logo_pixmap, spaced, stylesheet)
+from .kit import (ACCENT, ACCENT_HI, BG0, BG1, BG2, FG, FONTS, LINE, MUTED, SOFT, WARN, BaseDialog, Indicator, Page,
+                  Panel, SidebarBrand, StatusCard, button, fade, font, glow, label, load_fonts, logo_pixmap, mix,
+                  qss, stylesheet, toast_style)
 
-EXTRA_QSS = """
-QSpinBox { background: #050506; border: 1px solid #2a2a31; padding: 7px 8px; selection-background-color: #e3121f; }
-QSpinBox:focus { border-color: #e3121f; }
-QSpinBox::up-button, QSpinBox::down-button { width: 18px; background: #141418; border: none; }
-QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: #e3121f; }
-QSpinBox::up-arrow { border-left: 4px solid transparent; border-right: 4px solid transparent;
-  border-bottom: 5px solid #ececf0; width: 0; height: 0; }
-QSpinBox::down-arrow { border-left: 4px solid transparent; border-right: 4px solid transparent;
-  border-top: 5px solid #ececf0; width: 0; height: 0; }
-QPlainTextEdit#log { background: #030304; border: 1px solid #1d1d22; color: #c9c9cf; }
+EXTRA_QSS = qss("""
+QPlainTextEdit#log { background: #0c2630; border: 1px solid #1d4753; color: #c0d3ce; }
 QPushButton::menu-indicator { image: none; width: 0; }
-"""
+""")
 
-STATE_TXT = {"running": "ONLINE", "paused": "PAUSADA", "stopped": "OFFLINE"}
-GLYPH = {"win11": "WIN 11", "win10": "WIN 10", "linux": "LINUX", "other": "SYS"}
+STATE_TXT = {"running": "Pronto", "paused": "Pausada", "stopped": "Desconectado"}
+GLYPH = {"win11": "Windows 11", "win10": "Windows 10", "linux": "Linux", "other": "Sistema"}
 
 
 class Task(QThread):
@@ -74,8 +68,8 @@ class ScreenView(QWidget):
 
     def set_vm(self, vm: VM | None, state: str):
         self.state = state
-        self.glyph = GLYPH.get(vm.meta["profile"], "SYS") if vm else ""
-        self.title = vm.name.upper() if vm else ""
+        self.glyph = GLYPH.get(vm.meta["profile"], "Sistema") if vm else ""
+        self.title = vm.name if vm else ""
         if state == "stopped":
             self.img = None
 
@@ -87,81 +81,57 @@ class ScreenView(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W, H = self.width(), self.height()
-        # area 16:10 centralizada
-        h = H - 4
+        # area 16:10 centralizada, com a etiqueta em cima
+        top = 26
+        h = H - top - 6
         w = min(W - 4, h * 16 / 10)
         h = w * 10 / 16
-        x0, y0 = (W - w) / 2, (H - h) / 2
+        x0, y0 = (W - w) / 2, top + (H - top - 6 - h) / 2
         r = QRectF(x0, y0, w, h)
-        p.fillRect(r, QColor(4, 4, 5))
-        if self.img is not None and self.state != "stopped":
+        lit = self.state != "stopped"
+        clip = QPainterPath()
+        clip.addRoundedRect(r, 18, 18)
+        p.save()
+        p.setClipPath(clip)
+        p.fillRect(r, BG0)
+        if self.img is not None and lit:
             sc = self.img.scaled(int(w), int(h), Qt.KeepAspectRatio, Qt.SmoothTransformation)
             p.drawImage(QPointF(x0 + (w - sc.width()) / 2, y0 + (h - sc.height()) / 2), sc)
             if self.state == "paused":
-                p.fillRect(r, QColor(0, 0, 0, 150))
-        else:
-            p.setPen(QPen(QColor(227, 18, 31, 22), 1))
-            step = 26
-            gx = x0
-            while gx < x0 + w:
-                p.drawLine(QPointF(gx, y0), QPointF(gx, y0 + h))
-                gx += step
-            gy = y0
-            while gy < y0 + h:
-                p.drawLine(QPointF(x0, gy), QPointF(x0 + w, gy))
-                gy += step
-            lg = logo_pixmap(int(h * 0.34))
-            p.setOpacity(0.18 if self.state == "stopped" else 0.9)
-            p.drawPixmap(int(x0 + w / 2 - lg.width() / lg.devicePixelRatio() / 2), int(y0 + h * 0.18), lg)
+                p.fillRect(r, fade(BG0, .65))
+        else:   # um lago pequeno: a lanterna apagada espera a maquina ligar
+            cx, shore = x0 + w / 2, y0 + h * .60
+            p.fillRect(QRectF(x0, y0, w, shore - y0), mix(BG0, ACCENT, .16 if lit else .06))
+            glow(p, cx, y0 + h * .34, h * .5, ACCENT, .5 if lit else .12)
+            for k in range(5):
+                half = w * (.09 - k * .012) + 4 * math.sin(self.t * .08 + k)
+                p.setPen(QPen(fade(ACCENT, (.5 if lit else .2) - k * .035), 2.4, Qt.SolidLine, Qt.RoundCap))
+                p.drawLine(QPointF(cx - half, shore + 8 + k * h * .022), QPointF(cx + half, shore + 8 + k * h * .022))
+            size = int(h * .36)
+            p.setOpacity(1 if lit else .45)
+            p.drawPixmap(QPointF(cx - size / 2, y0 + h * .16 + 2 * math.sin(self.t * .05)), logo_pixmap(size))
             p.setOpacity(1)
-            f = QFont(FONTS["ui"])
-            f.setPixelSize(int(h * 0.075))
-            f.setBold(True)
-            f.setLetterSpacing(QFont.AbsoluteSpacing, 8)
-            p.setFont(f)
-            p.setPen(FG if self.state != "stopped" else MUTED)
-            p.drawText(QRectF(x0, y0 + h * 0.58, w, h * 0.12), Qt.AlignCenter, self.glyph)
-            f.setPixelSize(int(h * 0.045))
-            f.setLetterSpacing(QFont.AbsoluteSpacing, 5)
-            p.setFont(f)
-            msg = {"stopped": "CONSTRUCT OFFLINE", "paused": "EXECUCAO SUSPENSA",
-                   "running": "SINAL DE VIDEO NA JANELA DA VM"}[self.state]
-            p.setPen(RED if self.state == "stopped" else MUTED)
-            p.drawText(QRectF(x0, y0 + h * 0.72, w, h * 0.08), Qt.AlignCenter, msg)
-        # scanlines + feixe
-        p.setPen(QPen(QColor(0, 0, 0, 55), 1))
-        yy = y0
-        while yy < y0 + h:
-            p.drawLine(QPointF(x0, yy), QPointF(x0 + w, yy))
-            yy += 3
-        if self.state == "running":
-            by = y0 + ((self.t * 4) % int(h + 60)) - 30
-            g = QLinearGradient(0, by - 30, 0, by + 30)
-            g.setColorAt(0, QColor(227, 18, 31, 0))
-            g.setColorAt(0.5, QColor(227, 18, 31, 28))
-            g.setColorAt(1, QColor(227, 18, 31, 0))
-            p.fillRect(QRectF(x0, max(y0, by - 30), w, min(60, y0 + h - max(y0, by - 30))), g)
-        # moldura
-        p.setPen(QPen(QColor(227, 18, 31, 170) if self.state != "stopped" else LINE, 1))
-        p.drawRect(r)
-        p.setPen(QPen(RED, 3))
-        L = 26
-        for cx, cy, sx, sy in [(x0, y0, 1, 1), (x0 + w, y0, -1, 1), (x0, y0 + h, 1, -1), (x0 + w, y0 + h, -1, -1)]:
-            p.drawLine(QPointF(cx, cy), QPointF(cx + sx * L, cy))
-            p.drawLine(QPointF(cx, cy), QPointF(cx, cy + sy * L))
+            p.setFont(font("brand", int(h * .085)))
+            p.setPen(FG)
+            p.drawText(QRectF(x0, y0 + h * .74, w, h * .12), Qt.AlignCenter, self.glyph)
+            p.setFont(font("ui", max(13, int(h * .048))))
+            p.setPen(SOFT)
+            msg = {"stopped": "Máquina desligada", "paused": "Execução suspensa",
+                   "running": "A imagem está na janela da máquina"}[self.state]
+            p.drawText(QRectF(x0, y0 + h * .86, w, h * .08), Qt.AlignCenter, msg)
+        p.restore()
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(fade(ACCENT, .8) if lit else LINE, 1.4))
+        p.drawPath(clip)
         # etiqueta
-        f = QFont(FONTS["mono"])
-        f.setPixelSize(11)
-        p.setFont(f)
-        tag = f" {self.title}  //  {STATE_TXT.get(self.state, '')} "
-        tw = p.fontMetrics().horizontalAdvance(tag) + 8
-        p.fillRect(QRectF(x0 + 34, y0 - 1, tw, 18), QColor(5, 5, 6))
-        p.setPen(RED_HI if self.state != "stopped" else MUTED)
-        p.drawText(QRectF(x0 + 38, y0 - 1, tw, 18), Qt.AlignVCenter, tag)
+        p.setFont(font("ui", 14))
+        p.setPen(ACCENT_HI if lit else MUTED)
+        tag = f"{self.title}  ·  {STATE_TXT.get(self.state, '')}" if self.title else STATE_TXT.get(self.state, "")
+        p.drawText(QRectF(x0 + 6, y0 - 25, w - 12, 20), Qt.AlignVCenter | Qt.AlignLeft, tag)
 
 
 class Meter(QWidget):
-    """Barra segmentada estilo HUD (CPU / RAM)."""
+    """Barra de uso (processador e memoria)."""
 
     def __init__(self, title: str):
         super().__init__()
@@ -174,33 +144,26 @@ class Meter(QWidget):
 
     def paintEvent(self, _e):
         p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
         W = self.width()
-        f = QFont(FONTS["ui"])
-        f.setPixelSize(12)
-        f.setBold(True)
-        f.setLetterSpacing(QFont.AbsoluteSpacing, 3)
-        p.setFont(f)
-        p.setPen(MUTED)
-        p.drawText(QRectF(0, 0, W, 18), Qt.AlignLeft | Qt.AlignVCenter, self.title)
-        fm = QFont(FONTS["mono"])
-        fm.setPixelSize(12)
-        p.setFont(fm)
+        p.setFont(font("ui", 15))
+        p.setPen(SOFT)
+        p.drawText(QRectF(0, 0, W, 20), Qt.AlignLeft | Qt.AlignVCenter, self.title)
         p.setPen(FG)
-        p.drawText(QRectF(0, 0, W, 18), Qt.AlignRight | Qt.AlignVCenter, self.text)
-        n = 32
-        gap = 3
-        sw = (W - gap * (n - 1)) / n
-        lit = round(self.value * n)
-        for i in range(n):
-            c = (RED_HI if i > n * 0.8 else RED) if i < lit else QColor(30, 30, 36)
-            p.fillRect(QRectF(i * (sw + gap), 26, sw, 14), c)
+        p.drawText(QRectF(0, 0, W, 20), Qt.AlignRight | Qt.AlignVCenter, self.text)
+        p.setPen(Qt.NoPen)
+        p.setBrush(BG0)
+        p.drawRoundedRect(QRectF(0, 28, W, 10), 5, 5)
+        if self.value > 0:
+            p.setBrush(WARN if self.value > .85 else ACCENT)
+            p.drawRoundedRect(QRectF(0, 28, max(10, W * self.value), 10), 5, 5)
 
 
-class ProfileCard(CutFrame):
+class ProfileCard(Panel):
     clicked = Signal(str)
 
     def __init__(self, prof: core.Profile):
-        super().__init__(cut=12)
+        super().__init__(radius=14)
         self.key = prof.key
         self.prof = prof
         self.selected = False
@@ -209,8 +172,8 @@ class ProfileCard(CutFrame):
 
     def set_selected(self, s: bool):
         self.selected = s
-        self.set_border(RED if s else LINE)
-        self.fill = QColor(26, 6, 9) if s else BG2
+        self.set_border(ACCENT if s else LINE)
+        self.fill = mix(BG2, ACCENT, .16) if s else BG2
 
     def mousePressEvent(self, _e):
         self.clicked.emit(self.key)
@@ -220,22 +183,14 @@ class ProfileCard(CutFrame):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         W = self.width()
-        f = QFont(FONTS["ui"])
-        f.setPixelSize(30)
-        f.setBold(True)
-        f.setLetterSpacing(QFont.AbsoluteSpacing, 4)
-        p.setFont(f)
-        p.setPen(RED if self.selected else QColor(80, 80, 90))
+        p.setFont(font("brand", 27))
+        p.setPen(ACCENT if self.selected else FG)
         p.drawText(QRectF(0, 14, W, 40), Qt.AlignCenter, GLYPH[self.key])
-        f.setPixelSize(13)
-        f.setLetterSpacing(QFont.AbsoluteSpacing, 3)
-        p.setFont(f)
+        p.setFont(font("ui", 16))
         p.setPen(FG)
-        p.drawText(QRectF(0, 60, W, 20), Qt.AlignCenter, self.prof.title)
-        fm = QFont(FONTS["mono"])
-        fm.setPixelSize(11)
-        p.setFont(fm)
-        p.setPen(MUTED)
+        p.drawText(QRectF(0, 58, W, 22), Qt.AlignCenter, self.prof.title)
+        p.setFont(font("ui", 14))
+        p.setPen(SOFT)
         pr = self.prof
         p.drawText(QRectF(0, 84, W, 18), Qt.AlignCenter,
                    f"{pr.cpus} CPU · {pr.ram // 1024} GB · {pr.disk} GB{' · TPM' if pr.tpm else ''}")
@@ -254,14 +209,14 @@ def path_row(edit: QLineEdit, title: str, filt: str = "", folder=False, extra: Q
             pth, _ = QFileDialog.getOpenFileName(edit, title, start, filt)
         if pth:
             edit.setText(pth)
-    row.addWidget(button("PROCURAR", None, pick))
+    row.addWidget(button("Procurar", None, pick))
     if extra:
         row.addWidget(extra)
     return row
 
 
 def iso_menu_button(parent) -> QPushButton:
-    b = button("BAIXAR ISO ▾")
+    b = button("Baixar ISO ▾")
     m = QMenu(b)
     for name, url in core.ISO_LINKS:
         m.addAction(name, lambda u=url: QDesktopServices.openUrl(QUrl(u)))
@@ -272,13 +227,13 @@ def iso_menu_button(parent) -> QPushButton:
 # ================================================================ pagina: maquinas
 class MachinesPage(Page):
     def __init__(self, win):
-        super().__init__(win, "CONSTRUCTS", "Suas maquinas virtuais", "BLACKWALL://VAULT")
+        super().__init__(win, "Máquinas", "Suas máquinas virtuais")
         self.stats = core.Stats()
         self.tasks = []
         body = QHBoxLayout()
         body.setSpacing(16)
         left = QVBoxLayout()
-        left.addWidget(label("MAQUINAS", "section", 3))
+        left.addWidget(label("Máquinas", "section"))
         self.list = QListWidget()
         self.list.setFixedWidth(260)
         self.list.setIconSize(QSize(22, 22))
@@ -286,11 +241,11 @@ class MachinesPage(Page):
         self.list.setTextElideMode(Qt.ElideRight)
         self.list.currentItemChanged.connect(lambda *_: self.show_vm())
         left.addWidget(self.list, 1)
-        left.addWidget(button("+  NOVA MAQUINA", "primary", lambda: win.go("new")))
+        left.addWidget(button("+  Nova máquina", "primary", lambda: win.go("new")))
         body.addLayout(left)
 
         self.right = QStackedWidget()
-        empty = CutFrame(cut=16)
+        empty = Panel(radius=16)
         el = QVBoxLayout(empty)
         el.setContentsMargins(40, 40, 40, 40)
         el.addStretch()
@@ -298,13 +253,13 @@ class MachinesPage(Page):
         lg.setPixmap(logo_pixmap(96))
         lg.setAlignment(Qt.AlignCenter)
         el.addWidget(lg)
-        t = label("NENHUMA MAQUINA NO COFRE", None, 4, 20, True)
+        t = label("Nenhuma máquina ainda", None, 26, True)
         t.setAlignment(Qt.AlignCenter)
         el.addWidget(t)
-        d = label("Crie uma maquina com Windows ou Linux a partir de uma ISO.", "muted", 0.5)
+        d = label("Crie uma máquina com Windows ou Linux a partir de uma ISO.", "muted")
         d.setAlignment(Qt.AlignCenter)
         el.addWidget(d)
-        el.addWidget(button("CRIAR PRIMEIRA MAQUINA", "primary", lambda: win.go("new")), 0, Qt.AlignCenter)
+        el.addWidget(button("Criar primeira máquina", "primary", lambda: win.go("new")), 0, Qt.AlignCenter)
         el.addStretch()
         self.right.addWidget(empty)
 
@@ -313,15 +268,15 @@ class MachinesPage(Page):
         dl.setContentsMargins(0, 0, 0, 0)
         dl.setSpacing(12)
         head = QHBoxLayout()
-        self.v_title = label("", None, 3, 22, True)
+        self.v_title = label("", None, 28, True)
         head.addWidget(self.v_title)
         head.addStretch()
         self.v_ind = Indicator(False)
         head.addWidget(self.v_ind)
-        self.v_state = label("", "red", 3, 13, True)
+        self.v_state = label("", "muted", 15, True)
         head.addWidget(self.v_state)
         dl.addLayout(head)
-        self.v_meta = label("", "muted", 0.5)
+        self.v_meta = label("", "muted")
         dl.addWidget(self.v_meta)
         self.screen = ScreenView()
         dl.addWidget(self.screen, 1)
@@ -329,8 +284,8 @@ class MachinesPage(Page):
         meters = QHBoxLayout()
         meters.setSpacing(18)
         self.m_cpu = Meter("CPU")
-        self.m_ram = Meter("MEMORIA")
-        self.m_up = label("UPTIME  --:--:--", "muted", 2, 12, True)
+        self.m_ram = Meter("Memória")
+        self.m_up = label("Ligada há  --:--:--", "muted", 14, True)
         meters.addWidget(self.m_cpu, 2)
         meters.addWidget(self.m_ram, 2)
         meters.addWidget(self.m_up, 1)
@@ -338,13 +293,13 @@ class MachinesPage(Page):
 
         act = QHBoxLayout()
         act.setSpacing(8)
-        self.b_start = button("▶  INICIAR", "primary", self.start)
+        self.b_start = button("▶  Iniciar", "primary", self.start)
         self.b_start.setMinimumWidth(150)
-        self.b_stop = button("DESLIGAR", None, lambda: self.power(False), "Desliga como o botao de energia (ACPI)")
-        self.b_pause = button("PAUSAR", None, self.toggle_pause)
-        self.b_reset = button("REINICIAR", None, lambda: self.run_vm(core.reset_vm))
-        self.b_kill = button("FORCAR", "danger", lambda: self.power(True), "Corta a energia na hora")
-        self.b_view = button("ABRIR TELA", None, self.view, "Reabre a janela SPICE")
+        self.b_stop = button("Desligar", None, lambda: self.power(False), "Desliga como o botão de energia (ACPI)")
+        self.b_pause = button("Pausar", None, self.toggle_pause)
+        self.b_reset = button("Reiniciar", None, lambda: self.run_vm(core.reset_vm))
+        self.b_kill = button("Forçar", "danger", lambda: self.power(True), "Corta a energia na hora")
+        self.b_view = button("Abrir tela", None, self.view, "Reabre a janela SPICE")
         for b in (self.b_start, self.b_stop, self.b_pause, self.b_reset, self.b_kill, self.b_view):
             act.addWidget(b)
         act.addStretch()
@@ -352,31 +307,31 @@ class MachinesPage(Page):
 
         cols = QHBoxLayout()
         cols.setSpacing(14)
-        media = CutFrame(cut=10)
+        media = Panel(radius=14)
         ml = QVBoxLayout(media)
         ml.setContentsMargins(16, 12, 16, 12)
-        ml.addWidget(label("MIDIA (CD/DVD)", "section", 3))
-        self.v_iso = label("", "muted", 0.3)
+        ml.addWidget(label("Mídia (CD/DVD)", "section"))
+        self.v_iso = label("", "muted")
         self.v_iso.setWordWrap(True)
         ml.addWidget(self.v_iso)
         mr = QHBoxLayout()
-        mr.addWidget(button("TROCAR ISO", None, self.pick_iso))
-        mr.addWidget(button("EJETAR", None, lambda: self.set_iso("")))
+        mr.addWidget(button("Trocar ISO", None, self.pick_iso))
+        mr.addWidget(button("Ejetar", None, lambda: self.set_iso("")))
         mr.addStretch()
         ml.addLayout(mr)
         cols.addWidget(media, 1)
 
-        snap = CutFrame(cut=10)
+        snap = Panel(radius=14)
         sl = QVBoxLayout(snap)
         sl.setContentsMargins(16, 12, 16, 12)
-        sl.addWidget(label("SNAPSHOTS", "section", 3))
+        sl.addWidget(label("Estados guardados", "section"))
         self.snaps = QListWidget()
         self.snaps.setMaximumHeight(96)
         sl.addWidget(self.snaps)
         sr = QHBoxLayout()
-        sr.addWidget(button("SALVAR", None, self.snap_create, "Salva o estado do disco (VM desligada)"))
-        sr.addWidget(button("RESTAURAR", None, lambda: self.snap_do("apply")))
-        sr.addWidget(button("APAGAR", "ghost", lambda: self.snap_do("delete")))
+        sr.addWidget(button("Salvar", None, self.snap_create, "Salva o estado do disco (VM desligada)"))
+        sr.addWidget(button("Restaurar", None, lambda: self.snap_do("apply")))
+        sr.addWidget(button("Apagar", "ghost", lambda: self.snap_do("delete")))
         sr.addStretch()
         sl.addLayout(sr)
         cols.addWidget(snap, 1)
@@ -384,13 +339,13 @@ class MachinesPage(Page):
 
         cfg_row = QHBoxLayout()
         cfg_row.setSpacing(8)
-        cfg_row.addWidget(button("EDITAR", None, self.edit))
-        cfg_row.addWidget(button("COMANDO QEMU", "ghost", self.show_cmd))
-        cfg_row.addWidget(button("LOG", "ghost", self.show_log))
-        cfg_row.addWidget(button("PASTA", "ghost", lambda: self.cur() and QDesktopServices.openUrl(
+        cfg_row.addWidget(button("Editar", None, self.edit))
+        cfg_row.addWidget(button("Comando QEMU", "ghost", self.show_cmd))
+        cfg_row.addWidget(button("Log", "ghost", self.show_log))
+        cfg_row.addWidget(button("Pasta", "ghost", lambda: self.cur() and QDesktopServices.openUrl(
             QUrl.fromLocalFile(str(self.cur().path)))))
         cfg_row.addStretch()
-        cfg_row.addWidget(button("EXCLUIR MAQUINA", "danger", self.delete))
+        cfg_row.addWidget(button("Excluir máquina", "danger", self.delete))
         dl.addLayout(cfg_row)
         self.right.addWidget(det)
         body.addWidget(self.right, 1)
@@ -412,14 +367,13 @@ class MachinesPage(Page):
         self.list.clear()
         for vm in core.list_vms(self.win.cfg):
             st = vm.state()
-            it = QListWidgetItem(f"{vm.name.upper()}\n{GLYPH.get(vm.meta['profile'])}  ·  {STATE_TXT[st]}")
+            it = QListWidgetItem(f"{vm.name}\n{GLYPH.get(vm.meta['profile'])}  ·  {STATE_TXT[st]}")
             it.setData(Qt.UserRole, vm.slug)
             it.setIcon(QIcon(logo_pixmap(22)))
             if st != "stopped":
-                it.setForeground(QColor(255, 59, 71))
+                it.setForeground(ACCENT)
             f = it.font()
             f.setBold(True)
-            f.setLetterSpacing(QFont.AbsoluteSpacing, 1.2)
             it.setFont(f)
             self.list.addItem(it)
             if vm.slug == keep:
@@ -435,16 +389,16 @@ class MachinesPage(Page):
             self.right.setCurrentIndex(0)
             return
         self.right.setCurrentIndex(1)
-        self.v_title.setText(vm.name.upper())
+        self.v_title.setText(vm.name)
         info = core.disk_info(self.win.cfg, vm.disk)
         size = info.get("virtual-size", 0) / 1024 ** 3
         used = info.get("actual-size", 0) / 1024 ** 3
         extra = []
         if vm.meta.get("ports"):
-            extra.append("PORTAS " + vm.meta["ports"])
+            extra.append("Portas " + vm.meta["ports"])
         if vm.meta.get("share"):
-            extra.append("PASTA COMPARTILHADA")
-        self.v_meta.setText(f"{vm.profile.title}  ·  {vm.summary()}  ·  DISCO {used:.1f}/{size:.0f} GB"
+            extra.append("Pasta compartilhada")
+        self.v_meta.setText(f"{vm.profile.title}  ·  {vm.summary()}  ·  Disco {used:.1f}/{size:.0f} GB"
                             + ("  ·  " + "  ·  ".join(extra) if extra else ""))
         iso = vm.meta.get("iso") or ""
         self.v_iso.setText(Path(iso).name if iso else "Nenhuma ISO inserida (a VM inicia pelo disco).")
@@ -458,7 +412,7 @@ class MachinesPage(Page):
         st = vm.state()
         on = st != "stopped"
         self.v_state.setText(STATE_TXT[st])
-        self.v_state.setObjectName("red" if on else "muted")
+        self.v_state.setObjectName("accent" if on else "muted")
         self.v_state.style().unpolish(self.v_state)
         self.v_state.style().polish(self.v_state)
         self.v_ind.set_ok(not on)
@@ -467,17 +421,17 @@ class MachinesPage(Page):
         for b in (self.b_stop, self.b_pause, self.b_reset, self.b_kill):
             b.setVisible(on)
         self.b_view.setVisible(on and (vm.meta.get("display") or self.win.cfg["display"]) == "spice")
-        self.b_pause.setText("RETOMAR" if st == "paused" else "PAUSAR")
+        self.b_pause.setText("Retomar" if st == "paused" else "Pausar")
         s = self.stats.read(vm) if on else None
         if s:
             self.m_cpu.set(s["cpu"] / 100, f"{s['cpu']:.0f}%")
             self.m_ram.set(s["ram_mb"] / max(1, vm.meta["ram"]),
                            f"{s['ram_mb'] / 1024:.1f} / {vm.meta['ram'] / 1024:.0f} GB")
-            self.m_up.setText(f"UPTIME  {core.fmt_uptime(s['uptime'])}")
+            self.m_up.setText(f"Ligada há  {core.fmt_uptime(s['uptime'])}")
         else:
             self.m_cpu.set(0, "--")
             self.m_ram.set(0, "--")
-            self.m_up.setText("UPTIME  --:--:--")
+            self.m_up.setText("Ligada há  --:--:--")
         return st
 
     def tick(self):
@@ -511,14 +465,14 @@ class MachinesPage(Page):
         if not vm:
             return
         self.b_start.setEnabled(False)
-        self.b_start.setText("INICIANDO...")
+        self.b_start.setText("Iniciando...")
         t = Task(core.start_vm, self.win.cfg, vm)
 
         def done(err):
             self.b_start.setEnabled(True)
-            self.b_start.setText("▶  INICIAR")
+            self.b_start.setText("▶  Iniciar")
             if err:
-                self.win.alert("FALHA AO INICIAR", str(err))
+                self.win.alert("Falha ao iniciar", str(err))
             else:
                 self.win.toast(f"{vm.name} online")
             self.refresh(vm.slug)
@@ -529,8 +483,8 @@ class MachinesPage(Page):
         vm = self.cur()
         if not vm:
             return
-        if force and not self.win.confirm("FORCAR DESLIGAMENTO",
-                                          "Cortar a energia da VM agora? Trabalho nao salvo dentro dela sera perdido."):
+        if force and not self.win.confirm("Forcar desligamento",
+                                          "Cortar a energia da VM agora? Trabalho não salvo dentro dela será perdido."):
             return
         core.stop_vm(vm, force)
         self.win.toast("Sinal de desligamento enviado" if not force else "VM desligada")
@@ -574,7 +528,7 @@ class MachinesPage(Page):
         vm = self.cur()
         if not vm:
             return
-        name, ok = QInputDialog.getText(self, "SNAPSHOT", "Nome do snapshot:",
+        name, ok = QInputDialog.getText(self, "Guardar estado", "Nome do snapshot:",
                                         text=time.strftime("snap-%Y%m%d-%H%M"))
         if ok and name.strip():
             err = core.snapshot_cmd(self.win.cfg, vm, "create", name.strip().replace(" ", "-"))
@@ -589,7 +543,7 @@ class MachinesPage(Page):
             return
         name = it.text().split("   ·   ")[0]
         verb = "Restaurar o disco para" if action == "apply" else "Apagar o snapshot"
-        if self.win.confirm("SNAPSHOT", f"{verb} '{name}'?"):
+        if self.win.confirm("Guardar estado", f"{verb} '{name}'?"):
             err = core.snapshot_cmd(self.win.cfg, vm, action, name)
             self.win.toast(err or "Feito")
             self.show_vm()
@@ -602,23 +556,23 @@ class MachinesPage(Page):
         if d.exec() == QDialog.Accepted:
             err = d.apply()
             if err:
-                self.win.alert("EDITAR", err)
+                self.win.alert("Editar", err)
             self.refresh(vm.slug)
 
     def show_cmd(self):
         vm = self.cur()
         if vm:
-            TextDialog(self, "COMANDO QEMU", core.command_text(core.build_command(self.win.cfg, vm))).exec()
+            TextDialog(self, "Comando QEMU", core.command_text(core.build_command(self.win.cfg, vm))).exec()
 
     def show_log(self):
         vm = self.cur()
         if vm:
-            TextDialog(self, "LOG DA VM", core.tail(vm.log_path, 200) or "(vazio)").exec()
+            TextDialog(self, "Log da máquina", core.tail(vm.log_path, 200) or "(vazio)").exec()
 
     def delete(self):
         vm = self.cur()
-        if vm and self.win.confirm("EXCLUIR MAQUINA", f"Excluir '{vm.name}' e o disco virtual dela?\n{vm.path}\n\n"
-                                                      "Isso nao pode ser desfeito."):
+        if vm and self.win.confirm("Excluir máquina", f"Excluir '{vm.name}' e o disco virtual dela?\n{vm.path}\n\n"
+                                                      "Isso não pode ser desfeito."):
             core.delete_vm(vm)
             self.refresh()
 
@@ -659,63 +613,63 @@ class TextDialog(BaseDialog):
         self.lay.addWidget(t, 1)
         row = QHBoxLayout()
         row.addStretch()
-        row.addWidget(button("COPIAR", None, lambda: QApplication.clipboard().setText(text)))
-        row.addWidget(button("FECHAR", "primary", self.accept))
+        row.addWidget(button("Copiar", None, lambda: QApplication.clipboard().setText(text)))
+        row.addWidget(button("Fechar", "primary", self.accept))
         self.lay.addLayout(row)
 
 
 class EditDialog(BaseDialog):
     def __init__(self, parent, cfg: Config, vm: VM):
-        super().__init__(parent, "EDITAR MAQUINA", vm.name)
+        super().__init__(parent, "Editar máquina", vm.name)
         self.cfg, self.vm = cfg, vm
         on = vm.running()
         form = QFormLayout()
         form.setSpacing(10)
         m = vm.meta
         self.name = QLineEdit(vm.name)
-        form.addRow(label("NOME", "muted", 2, bold=True), self.name)
+        form.addRow(label("Nome", "muted", bold=True), self.name)
         self.cpus = QSpinBox()
         self.cpus.setRange(1, core.host_cpus())
         self.cpus.setValue(m["cpus"])
-        form.addRow(label("CPUS", "muted", 2, bold=True), self.cpus)
+        form.addRow(label("CPUs", "muted", bold=True), self.cpus)
         self.ram = QSpinBox()
         self.ram.setRange(1, max(2, core.host_ram_mb() // 1024))
         self.ram.setSuffix(" GB")
         self.ram.setValue(max(1, m["ram"] // 1024))
-        form.addRow(label("MEMORIA", "muted", 2, bold=True), self.ram)
+        form.addRow(label("Memória", "muted", bold=True), self.ram)
         info = core.disk_info(cfg, vm.disk)
         self.cur_disk = int(round(info.get("virtual-size", 0) / 1024 ** 3)) or 1
         self.disk = QSpinBox()
         self.disk.setRange(self.cur_disk, 4096)
         self.disk.setSuffix(" GB")
         self.disk.setValue(self.cur_disk)
-        self.disk.setToolTip("So e possivel aumentar. Depois, aumente a particao dentro do sistema.")
-        form.addRow(label("DISCO", "muted", 2, bold=True), self.disk)
+        self.disk.setToolTip("Só é possível aumentar. Depois, aumente a partição dentro do sistema.")
+        form.addRow(label("Disco", "muted", bold=True), self.disk)
         self.display = QComboBox()
         self.display.addItem("Janela QEMU (GTK)", "gtk")
         if not core.WIN:   # o QEMU para Windows nao tem SPICE
             self.display.addItem("SPICE: copiar/colar e USB", "spice")
         self.display.setCurrentIndex(1 if (m.get("display") or cfg["display"]) == "spice" else 0)
-        form.addRow(label("TELA", "muted", 2, bold=True), self.display)
+        form.addRow(label("Tela", "muted", bold=True), self.display)
         self.share = QLineEdit(m.get("share", ""))
-        self.share.setPlaceholderText("pasta do Linux visivel na VM (precisa do Samba)")
-        form.addRow(label("COMPARTILHAR", "muted", 2, bold=True), path_row(self.share, "Pasta", folder=True))
+        self.share.setPlaceholderText("pasta do Linux visível na VM (precisa do Samba)")
+        form.addRow(label("Compartilhar", "muted", bold=True), path_row(self.share, "Pasta", folder=True))
         self.ports = QLineEdit(m.get("ports", ""))
         self.ports.setPlaceholderText("ex.: 2222:22, 3389")
-        form.addRow(label("PORTAS", "muted", 2, bold=True), self.ports)
+        form.addRow(label("Portas", "muted", bold=True), self.ports)
         self.lay.addLayout(form)
         self.tpm = QCheckBox("TPM 2.0")
         self.tpm.setChecked(bool(m.get("tpm")))
         self.lay.addWidget(self.tpm)
-        self.gl = QCheckBox("Aceleracao 3D (virgl, so Linux)")
+        self.gl = QCheckBox("Aceleração 3D (virgl, só Linux)")
         self.gl.setChecked(bool(m.get("accel3d")))
         self.gl.setEnabled(vm.family == "linux")
         self.lay.addWidget(self.gl)
         if on:
-            self.lay.addWidget(label("A VM esta ligada: as mudancas valem na proxima vez que ela iniciar "
-                                     "(o disco so pode ser aumentado com ela desligada).", "red", 0.3, wrap=True))
+            self.lay.addWidget(label("A VM esta ligada: as mudanças valem na próxima vez que ela iniciar "
+                                     "(o disco só pode ser aumentado com ela desligada).", "error", wrap=True))
             self.disk.setEnabled(False)
-        self.add_buttons("SALVAR")
+        self.add_buttons("Salvar")
 
     def apply(self) -> str:
         m = self.vm.meta
@@ -732,8 +686,8 @@ class EditDialog(BaseDialog):
 # ================================================================ pagina: nova maquina
 class NewPage(Page):
     def __init__(self, win):
-        super().__init__(win, "NOVO CONSTRUCT", "Crie uma maquina virtual com Windows ou Linux", "BLACKWALL://FORGE")
-        self.lay.addWidget(label("01  //  SISTEMA", "section", 3))
+        super().__init__(win, "Nova máquina", "Crie uma máquina virtual com Windows ou Linux")
+        self.lay.addWidget(label("Sistema", "section"))
         cards = QHBoxLayout()
         cards.setSpacing(12)
         self.cards = {}
@@ -743,34 +697,34 @@ class NewPage(Page):
             cards.addWidget(c)
             self.cards[key] = c
         self.lay.addLayout(cards)
-        self.note = label("", "muted", 0.3, wrap=True)
+        self.note = label("", "muted", wrap=True)
         self.lay.addWidget(self.note)
 
-        self.lay.addWidget(label("02  //  INSTALADOR", "section", 3))
-        box = CutFrame(cut=12)
+        self.lay.addWidget(label("Instalador", "section"))
+        box = Panel(radius=14)
         f = QFormLayout(box)
         f.setContentsMargins(20, 16, 20, 16)
         f.setSpacing(12)
         self.iso = QLineEdit()
-        self.iso.setPlaceholderText("arquivo .iso do Windows ou da distribuicao Linux")
+        self.iso.setPlaceholderText("arquivo .iso do Windows ou da distribuição Linux")
         self.iso.textChanged.connect(self.iso_changed)
-        f.addRow(label("ISO", "muted", 2, bold=True),
+        f.addRow(label("ISO", "muted", bold=True),
                  path_row(self.iso, "Escolha a ISO", "Imagens de disco (*.iso *.img);;Todos (*)",
                           extra=iso_menu_button(self)))
         self.name = QLineEdit()
         self.name.setPlaceholderText("ex.: Windows Trabalho")
-        f.addRow(label("NOME", "muted", 2, bold=True), self.name)
+        f.addRow(label("Nome", "muted", bold=True), self.name)
         self.use_disk = QCheckBox("Usar um disco virtual existente (qcow2, vdi, vmdk, vhdx, img) em vez de criar")
         f.addRow("", self.use_disk)
         self.disk_path = QLineEdit()
         self.disk_path.setEnabled(False)
         self.use_disk.toggled.connect(self.disk_path.setEnabled)
-        f.addRow(label("DISCO", "muted", 2, bold=True),
+        f.addRow(label("Disco", "muted", bold=True),
                  path_row(self.disk_path, "Disco existente", "Discos (*.qcow2 *.vdi *.vmdk *.vhdx *.img *.raw)"))
         self.lay.addWidget(box)
 
-        self.lay.addWidget(label("03  //  HARDWARE", "section", 3))
-        hw = CutFrame(cut=12)
+        self.lay.addWidget(label("Hardware", "section"))
+        hw = Panel(radius=14)
         g = QGridLayout(hw)
         g.setContentsMargins(20, 16, 20, 16)
         g.setHorizontalSpacing(18)
@@ -784,47 +738,47 @@ class NewPage(Page):
         self.disk.setRange(8, 4096)
         self.disk.setSuffix(" GB")
         for i, (t, w, hint) in enumerate([
-                ("CPUS", self.cpus, f"de {core.host_cpus()} no PC"),
-                ("MEMORIA", self.ram, f"de {core.host_ram_mb() // 1024} GB no PC"),
-                ("DISCO", self.disk, f"{core.free_disk_gb(win.cfg.vm_dir)} GB livres · cresce conforme o uso")]):
-            g.addWidget(label(t, "muted", 2, bold=True), 0, i)
+                ("CPUs", self.cpus, f"de {core.host_cpus()} no PC"),
+                ("Memória", self.ram, f"de {core.host_ram_mb() // 1024} GB no PC"),
+                ("Disco", self.disk, f"{core.free_disk_gb(win.cfg.vm_dir)} GB livres · cresce conforme o uso")]):
+            g.addWidget(label(t, "muted", bold=True), 0, i)
             g.addWidget(w, 1, i)
-            g.addWidget(label(hint, "dim", 0.3), 2, i)
+            g.addWidget(label(hint, "dim"), 2, i)
         self.lay.addWidget(hw)
 
-        self.lay.addWidget(label("04  //  OPCOES", "section", 3))
-        op = CutFrame(cut=12)
+        self.lay.addWidget(label("Opções", "section"))
+        op = Panel(radius=14)
         ol = QGridLayout(op)
         ol.setContentsMargins(20, 16, 20, 16)
         ol.setVerticalSpacing(10)
         self.uefi = QCheckBox("Firmware UEFI")
         self.secure = QCheckBox("Secure Boot")
         self.tpm = QCheckBox("TPM 2.0")
-        self.gl = QCheckBox("Aceleracao 3D (Linux)")
+        self.gl = QCheckBox("Aceleração 3D (Linux)")
         self.uefi.toggled.connect(lambda v: (self.secure.setEnabled(v), v or self.secure.setChecked(False)))
         for i, w in enumerate([self.uefi, self.secure, self.tpm, self.gl]):
             ol.addWidget(w, 0, i)
         self.display = QComboBox()
         self.display.addItem("Janela QEMU (GTK): simples", "gtk")
         if not core.WIN:   # o QEMU para Windows nao tem SPICE
-            self.display.addItem("SPICE: copiar/colar, USB e tela redimensionavel", "spice")
+            self.display.addItem("SPICE: copiar/colar, USB e tela redimensionável", "spice")
         self.display.setCurrentIndex(1 if win.cfg["display"] == "spice" else 0)
-        ol.addWidget(label("TELA", "muted", 2, bold=True), 1, 0)
+        ol.addWidget(label("Tela", "muted", bold=True), 1, 0)
         ol.addWidget(self.display, 1, 1, 1, 3)
         self.share = QLineEdit()
-        self.share.setPlaceholderText("opcional: pasta do Linux visivel dentro da VM (via Samba)")
-        ol.addWidget(label("COMPARTILHAR", "muted", 2, bold=True), 2, 0)
+        self.share.setPlaceholderText("opcional: pasta do Linux visível dentro da VM (via Samba)")
+        ol.addWidget(label("Compartilhar", "muted", bold=True), 2, 0)
         ol.addLayout(path_row(self.share, "Pasta compartilhada", folder=True), 2, 1, 1, 3)
         self.ports = QLineEdit()
         self.ports.setPlaceholderText("opcional: portas do PC -> VM, ex.: 2222:22 (SSH), 3389 (RDP)")
-        ol.addWidget(label("PORTAS", "muted", 2, bold=True), 3, 0)
+        ol.addWidget(label("Portas", "muted", bold=True), 3, 0)
         ol.addWidget(self.ports, 3, 1, 1, 3)
         self.lay.addWidget(op)
 
         row = QHBoxLayout()
         row.addStretch()
-        row.addWidget(button("CRIAR", None, lambda: self.create(False)))
-        b = button("CRIAR E INICIAR  ▶", "primary", lambda: self.create(True))
+        row.addWidget(button("Criar", None, lambda: self.create(False)))
+        b = button("Criar e iniciar  ▶", "primary", lambda: self.create(True))
         b.setMinimumWidth(220)
         row.addWidget(b)
         self.lay.addLayout(row)
@@ -872,11 +826,11 @@ class NewPage(Page):
         iso = self.iso.text().strip()
         existing = self.disk_path.text().strip() if self.use_disk.isChecked() else ""
         if not iso and not existing:
-            if not self.win.confirm("SEM ISO", "Nenhuma ISO escolhida: a maquina vai iniciar sem sistema.\n"
-                                               "Criar mesmo assim? (voce pode inserir a ISO depois)"):
+            if not self.win.confirm("Sem ISO", "Nenhuma ISO escolhida: a máquina vai iniciar sem sistema.\n"
+                                               "Criar mesmo assim? (você pode inserir a ISO depois)"):
                 return
         if iso and not Path(iso).exists() and not core.DEMO:
-            self.win.alert("ISO", f"Arquivo nao encontrado:\n{iso}")
+            self.win.alert("ISO", f"Arquivo não encontrado:\n{iso}")
             return
         try:
             vm = core.create_vm(self.win.cfg, self.name.text().strip() or "Maquina", self.profile,
@@ -884,7 +838,7 @@ class NewPage(Page):
                                 self.uefi.isChecked(), self.tpm.isChecked(), self.secure.isChecked(),
                                 self.gl.isChecked(), existing, self.share.text().strip(), self.ports.text().strip())
         except RuntimeError as e:
-            self.win.alert("ERRO", str(e))
+            self.win.alert("Erro", str(e))
             return
         vm.meta["display"] = self.display.currentData()
         if existing and not existing.endswith(".qcow2"):
@@ -905,15 +859,15 @@ class NewPage(Page):
 # ================================================================ pagina: sistema
 class SystemPage(Page):
     def __init__(self, win):
-        super().__init__(win, "SYSTEM STATUS", "Virtualizacao do computador hospedeiro", "BLACKWALL://HOST")
+        super().__init__(win, "O que está instalado", "Virtualização do computador hospedeiro")
         self.grid = QGridLayout()
         self.grid.setSpacing(14)
         self.lay.addLayout(self.grid)
         row = QHBoxLayout()
-        row.addWidget(button("INSTALAR TUDO", "primary", lambda: self.install("qemu"),
+        row.addWidget(button("Instalar tudo", "primary", lambda: self.install("qemu"),
                              "QEMU para Windows (com o UEFI) pelo winget" if core.WIN else
-                             "QEMU, UEFI (OVMF), TPM (swtpm) e permissao KVM"))
-        row.addWidget(button("REVERIFICAR", "ghost", self.refresh))
+                             "QEMU, UEFI (OVMF), TPM (swtpm) e permissão KVM"))
+        row.addWidget(button("Verificar de novo", "ghost", self.refresh))
         row.addStretch()
         row.addWidget(iso_menu_button(self))
         self.lay.addLayout(row)
@@ -921,19 +875,19 @@ class SystemPage(Page):
         self.log.setObjectName("log")
         self.log.setReadOnly(True)
         self.log.setMaximumHeight(160)
-        self.log.setPlaceholderText("saida das instalacoes aparece aqui")
+        self.log.setPlaceholderText("saída das instalações aparece aqui")
         self.lay.addWidget(self.log)
-        info = CutFrame(cut=12, fill=QColor(10, 4, 6))
+        info = Panel(radius=14, fill=BG1)
         il = QVBoxLayout(info)
         il.setContentsMargins(20, 14, 20, 14)
-        il.addWidget(label("COMO FUNCIONA", "section", 3))
+        il.addWidget(label("Como funciona", "section"))
         il.addWidget(label(
-            "No Windows o Blackwall usa o QEMU com a Plataforma do Hipervisor do Windows (WHPX): a VM roda direto "
-            "no processador. Ligar a plataforma pede administrador e reiniciar o PC. O QEMU para Windows nao tem "
-            "TPM nem SPICE: a janela da VM e a do proprio QEMU." if core.WIN else
-            "O Blackwall usa o QEMU com KVM, a mesma tecnologia do GNOME Boxes e do virt-manager: a VM roda "
-            "direto no processador, com desempenho perto do nativo. Depois de instalar, encerre a sessao e "
-            "entre de novo para a permissao do KVM valer.", "muted", 0.3, wrap=True))
+            "No Windows a Miragem usa o QEMU com a Plataforma do Hipervisor do Windows (WHPX): a VM roda direto "
+            "no processador. Ligar a plataforma pede administrador e reiniciar o PC. O QEMU para Windows não tem "
+            "TPM nem SPICE: a janela da VM é a do próprio QEMU." if core.WIN else
+            "A Miragem usa o QEMU com KVM, a mesma tecnologia do GNOME Boxes e do virt-manager: a VM roda "
+            "direto no processador, com desempenho perto do nativo. Depois de instalar, encerre a sessão e "
+            "entre de novo para a permissão do KVM valer.", "muted", wrap=True))
         self.lay.addWidget(info)
         self.lay.addStretch()
         self.proc: QProcess | None = None
@@ -960,13 +914,13 @@ class SystemPage(Page):
                                              .rstrip()))
 
         def fin(code, _s):
-            self.log.appendPlainText("■ concluido" if code == 0 else f"!! falhou (codigo {code})")
+            self.log.appendPlainText("concluído" if code == 0 else f"!! falhou (código {code})")
             self.proc = None
             self.refresh()
             if code == 0 and key == "whpx":
-                self.win.alert("WHPX", "Plataforma do Hipervisor ligada. Reinicie o PC para a aceleracao valer.")
+                self.win.alert("WHPX", "Plataforma do Hipervisor ligada. Reinicie o PC para a aceleração valer.")
             elif code == 0 and key in ("qemu", "kvm") and not core.WIN:
-                self.win.alert("KVM", "Instalado. Encerre a sessao e entre de novo para a permissao do KVM valer.")
+                self.win.alert("KVM", "Instalado. Encerre a sessão e entre de novo para a permissão do KVM valer.")
         self.proc.finished.connect(fin)
         self.proc.start(cmd[0], cmd[1:])
 
@@ -974,36 +928,36 @@ class SystemPage(Page):
 # ================================================================ pagina: configuracoes
 class SettingsPage(Page):
     def __init__(self, win):
-        super().__init__(win, "CONFIGURACOES", "Preferencias do Blackwall", f"BUILD://{VERSION}")
+        super().__init__(win, "Configurações", "Preferências da Miragem", f"versão {VERSION}")
         cfg = win.cfg
-        box = CutFrame(cut=12)
+        box = Panel(radius=14)
         form = QFormLayout(box)
         form.setContentsMargins(22, 20, 22, 20)
         form.setSpacing(14)
         self.dir = QLineEdit(str(cfg.vm_dir))
         self.dir.editingFinished.connect(lambda: self._set("vm_dir", self.dir.text().strip()))
-        form.addRow(label("PASTA DAS VMS", "muted", 2, bold=True), path_row(self.dir, "Pasta das VMs", folder=True))
+        form.addRow(label("Pasta das máquinas", "muted", bold=True), path_row(self.dir, "Pasta das VMs", folder=True))
         self.qemu = QLineEdit(cfg["qemu"])
         self.qemu.editingFinished.connect(lambda: self._set("qemu", self.qemu.text().strip() or "qemu-system-x86_64"))
-        form.addRow(label("QEMU", "muted", 2, bold=True), self.qemu)
+        form.addRow(label("QEMU", "muted", bold=True), self.qemu)
         self.disp = QComboBox()
         self.disp.addItem("Janela QEMU (GTK)", "gtk")
         if not core.WIN:   # o QEMU para Windows nao tem SPICE
             self.disp.addItem("SPICE (remote-viewer)", "spice")
         self.disp.setCurrentIndex(1 if cfg["display"] == "spice" else 0)
         self.disp.currentIndexChanged.connect(lambda _: self._set("display", self.disp.currentData()))
-        form.addRow(label("TELA PADRAO", "muted", 2, bold=True), self.disp)
+        form.addRow(label("Tela padrão", "muted", bold=True), self.disp)
         pv = QCheckBox("Miniatura ao vivo da tela da VM")
         pv.setChecked(bool(cfg["preview"]))
         pv.toggled.connect(lambda v: self._set("preview", v))
         form.addRow("", pv)
         self.lay.addWidget(box)
-        about = CutFrame(cut=12, fill=QColor(10, 4, 6))
+        about = Panel(radius=14, fill=BG1)
         al = QVBoxLayout(about)
         al.setContentsMargins(22, 18, 22, 18)
-        al.addWidget(label(f"{APP_NAME}  v{VERSION}", None, 3, 16, True))
-        al.addWidget(label("Gerenciador de maquinas virtuais para Linux (QEMU/KVM, OVMF, swtpm, SPICE) e Windows (QEMU/WHPX). "
-                           "Arasaka e Blackwall sao da CD PROJEKT RED; projeto pessoal de fa.", "muted", 0.3,
+        al.addWidget(label(f"{APP_NAME}  v{VERSION}", None, 18, True))
+        al.addWidget(label("Gerenciador de máquinas virtuais para Linux (QEMU/KVM, OVMF, swtpm, SPICE) e Windows (QEMU/WHPX). "
+                           "Projeto pessoal.", "muted",
                            wrap=True))
         self.lay.addWidget(about)
         self.lay.addStretch()
@@ -1034,38 +988,37 @@ class MainWindow(QMainWindow):
         sl = QVBoxLayout(side)
         sl.setContentsMargins(0, 0, 0, 14)
         sl.setSpacing(2)
-        sl.addWidget(SidebarBrand("BLACKWALL"))
+        sl.addWidget(SidebarBrand())
         sl.addSpacing(10)
         self.nav = QButtonGroup(self)
         self.stack = QStackedWidget()
         self.pages = {"vms": MachinesPage(self), "new": NewPage(self), "sys": SystemPage(self),
                       "settings": SettingsPage(self)}
-        for i, (key, text) in enumerate([("vms", "MAQUINAS"), ("new", "NOVA MAQUINA"), ("sys", "SISTEMA"),
-                                         ("settings", "CONFIGURACOES")]):
-            b = QPushButton(f"{i + 1:02d}   {text}")
+        for i, (key, text) in enumerate([("vms", "Máquinas"), ("new", "Nova máquina"), ("sys", "Sistema"),
+                                         ("settings", "Configurações")]):
+            b = QPushButton(text)
             b.setObjectName("nav")
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
-            spaced(b, 2.5)
             b.clicked.connect(lambda _=False, k=key: self.go(k))
             self.nav.addButton(b, i)
             sl.addWidget(b)
             self.stack.addWidget(self.pages[key])
         sl.addStretch()
-        host = label(f"HOST  {core.host_cpus()} CPU · {core.host_ram_mb() // 1024} GB", "dim", 1.5, 11, True)
+        host = label(f"Este PC: {core.host_cpus()} CPU · {core.host_ram_mb() // 1024} GB", "dim", 14, True)
         host.setContentsMargins(20, 0, 0, 0)
         sl.addWidget(host)
-        self.link = label("■  KVM", "muted", 1.5, 11, True)
+        self.link = label("KVM", "muted", 14, True)
         self.link.setContentsMargins(20, 0, 0, 0)
         sl.addWidget(self.link)
-        ver = label(f"BLACKWALL v{VERSION}{'  ·  DEMO' if core.DEMO else ''}", "dim", 2, 11)
+        ver = label(f"Versão {VERSION}{'  ·  demonstração' if core.DEMO else ''}", "dim", 14)
         ver.setContentsMargins(20, 0, 0, 0)
         sl.addWidget(ver)
         h.addWidget(side)
         h.addWidget(self.stack, 1)
         self.setCentralWidget(root)
         self.toast_lbl = QLabel(self)
-        self.toast_lbl.setStyleSheet("background:#000; border:1px solid #e3121f; padding:10px 18px; color:#ececf0;")
+        self.toast_lbl.setStyleSheet(toast_style())
         self.toast_lbl.hide()
         self.set_link(core.kvm_ok())
         self.go("vms" if core.list_vms(cfg) else "sys")
@@ -1076,15 +1029,14 @@ class MainWindow(QMainWindow):
         self.pages[key].refresh()
 
     def set_link(self, ok: bool):
-        self.link.setObjectName("muted" if ok else "red")
+        self.link.setObjectName("muted" if ok else "error")
         acc = "WHPX" if core.WIN else "KVM"
-        self.link.setText(f"■  {acc} · ONLINE" if ok else f"■  {acc} INDISPONIVEL")
+        self.link.setText(f"{acc} · pronto" if ok else f"{acc} indisponível")
         self.link.style().unpolish(self.link)
         self.link.style().polish(self.link)
 
     def toast(self, text: str):
         self.toast_lbl.setText(text)
-        spaced(self.toast_lbl, 1)
         self.toast_lbl.adjustSize()
         self.toast_lbl.move(self.width() - self.toast_lbl.width() - 24, 20)
         self.toast_lbl.raise_()
@@ -1096,9 +1048,9 @@ class MainWindow(QMainWindow):
         mb.setWindowTitle(title)
         mb.setText(text)
         mb.setIcon(QMessageBox.Warning)
-        yes = mb.addButton("CONFIRMAR", QMessageBox.AcceptRole)
+        yes = mb.addButton("Confirmar", QMessageBox.AcceptRole)
         yes.setProperty("kind", "danger")
-        mb.addButton("CANCELAR", QMessageBox.RejectRole)
+        mb.addButton("Cancelar", QMessageBox.RejectRole)
         mb.exec()
         return mb.clickedButton() is yes
 
@@ -1120,8 +1072,8 @@ def main(argv: list[str] | None = None):
     app.setStyleSheet(stylesheet() + EXTRA_QSS)
     app.setWindowIcon(QIcon(str(core.ASSETS / "arasaka-blackwall.svg")))
     win = MainWindow(Config())
-    # visual Cyberpunk (CRT, glitch, inicialização, barra de status); sem a tela de inicialização nas prévias
-    fx.install(win, name="ARASAKA BLACKWALL", icon=core.ASSETS / "arasaka-blackwall.svg", boot=not any(a.startswith("--screenshot=") for a in argv))
+    # lanterna, água e abertura; sem a abertura nas prévias
+    fx.install(win, name=APP_NAME, icon=core.ASSETS / "arasaka-blackwall.svg", boot=not any(a.startswith("--screenshot=") for a in argv))
     win.show()
     shot = next((a.split("=", 1)[1] for a in argv if a.startswith("--screenshot=")), None)
     if shot:

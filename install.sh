@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#   ARASAKA BLACKWALL // instalador (Zorin OS / Ubuntu / Debian)
+#   Miragem: instalador (Zorin OS / Ubuntu / Debian)
 #   Maquinas virtuais Windows e Linux com QEMU + KVM
 #
 #   Uso:  ./install.sh [opcoes]        (NAO rode com sudo)
@@ -28,8 +28,8 @@ for a in "$@"; do
   esac
 done
 
-R=$'\e[38;2;227;18;31m'; RH=$'\e[38;2;255;59;71m'; W=$'\e[38;2;236;236;240m'
-G=$'\e[38;2;120;120;130m'; B=$'\e[1m'; N=$'\e[0m'
+R=$'\e[38;2;168;198;255m'; RH=$'\e[38;2;255;143;122m'; W=$'\e[38;2;251;241;223m'
+G=$'\e[38;2;150;177;177m'; B=$'\e[1m'; N=$'\e[0m'
 STEP=0
 step() { STEP=$((STEP + 1)); printf '\n%s%s[%02d]%s %s%s%s\n' "$R" "$B" "$STEP" "$N" "$W$B" "$*" "$N"; }
 ok()   { printf '     %s■%s %s\n' "$R" "$N" "$*"; }
@@ -37,7 +37,7 @@ info() { printf '     %s›%s %s\n' "$R" "$N" "$*"; }
 warn() { printf '     %s!! %s%s\n' "$RH" "$*" "$N"; }
 die()  { printf '\n%s!! %s%s\n' "$RH" "$*" "$N"; exit 1; }
 
-printf '\n%s%s   A R A S A K A   B L A C K W A L L%s\n' "$R" "$B" "$N"
+printf '\n%s%s   Miragem%s\n' "$R" "$B" "$N"
 printf '   %sMaquinas virtuais Windows e Linux%s\n' "$G" "$N"
 
 [ "$EUID" -eq 0 ] && die "Rode como seu usuario normal (sem sudo): ./install.sh"
@@ -93,7 +93,7 @@ fi
 
 # ---------------------------------------------------------------- app
 step "Ambiente Python (PySide6 / Qt 6)"
-# O app se chamava Arasaka Mikoshi: leva as VMs e a configuracao para o nome novo e tira os atalhos antigos.
+# O app se chamava Oráculo: leva as VMs e a configuracao para o nome novo e tira os atalhos antigos.
 OLD_ID=arasaka-mikoshi
 OLD_DATA="${XDG_DATA_HOME:-$HOME/.local/share}/$OLD_ID"
 OLD_CFG="${XDG_CONFIG_HOME:-$HOME/.config}/$OLD_ID"
@@ -122,7 +122,7 @@ cp -r "$DIR/arasaka_blackwall" "$DATA/app/"
 find "$DATA/app" -name '__pycache__' -prune -exec rm -rf {} +
 cat > "$BIN/$APP_ID" <<EOF
 #!/bin/sh
-# ARASAKA BLACKWALL launcher
+# Miragem launcher
 export PYTHONPATH="$DATA/app\${PYTHONPATH:+:\$PYTHONPATH}"
 exec "$DATA/venv/bin/python" -m arasaka_blackwall "\$@"
 EOF
@@ -142,7 +142,7 @@ done
 cat > "$APPS/$APP_ID.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=Arasaka Blackwall
+Name=Miragem
 GenericName=Maquinas Virtuais
 Comment=Rode Windows e Linux em maquinas virtuais (QEMU/KVM)
 Exec="$BIN/$APP_ID"
@@ -153,10 +153,10 @@ Keywords=vm;virtual;machine;qemu;kvm;windows;linux;arasaka;blackwall;
 StartupWMClass=arasaka-blackwall
 EOF
 update-desktop-database -q "$APPS" 2>/dev/null
-ok "atalho no menu: Arasaka Blackwall"
+ok "atalho no menu: Miragem"
 
-printf '\n%s%s ■ INSTALACAO CONCLUIDA%s\n' "$R" "$B" "$N"
+printf '\n%s%s ■ Pronto%s\n' "$R" "$B" "$N"
 if [ "$NEED_RELOGIN" -eq 1 ]; then
   printf '   %sEncerre a sessao e entre de novo (permissao do KVM) antes de ligar uma VM.%s\n' "$W$B" "$N"
 fi
-printf '   %sAbra "Arasaka Blackwall" no menu do Zorin (ou rode: arasaka-blackwall).%s\n\n' "$W" "$N"
+printf '   %sAbra "Miragem" no menu do Zorin (ou rode: arasaka-blackwall).%s\n\n' "$W" "$N"

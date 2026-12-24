@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ============================================================
-#   ARASAKA BLACKWALL // desinstalador
+#   Miragem: desinstalador
 #   ./uninstall.sh          remove o app (mantem suas VMs)
 #   ./uninstall.sh --tudo   remove tambem as VMs e configuracoes
 #   QEMU, OVMF e swtpm NAO sao removidos.
@@ -9,7 +9,7 @@ set -uo pipefail
 APP_ID=arasaka-blackwall
 DATA="${XDG_DATA_HOME:-$HOME/.local/share}/$APP_ID"
 APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
-R=$'\e[38;2;227;18;31m'; B=$'\e[1m'; N=$'\e[0m'
+R=$'\e[38;2;168;198;255m'; B=$'\e[1m'; N=$'\e[0m'
 ok() { printf '   %s■%s %s\n' "$R" "$N" "$*"; }
 
 rm -f "$HOME/.local/bin/$APP_ID" "$APPS/$APP_ID.desktop" \
@@ -28,4 +28,4 @@ else
   printf '   Suas VMs continuam em %s\n' "$DATA/machines"
 fi
 update-desktop-database -q "$APPS" 2>/dev/null
-printf '\n%s%s ■ ARASAKA BLACKWALL REMOVIDO%s\n\n' "$R" "$B" "$N"
+printf '\n%s%s ■ Miragem: removido%s\n\n' "$R" "$B" "$N"

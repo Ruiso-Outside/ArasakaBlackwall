@@ -1,5 +1,5 @@
 ﻿# ============================================================
-#   ARASAKA BLACKWALL // instalador Windows
+#   Miragem: instalador Windows
 #   Uso:  clique duas vezes em install.bat
 #         (ou: powershell -ExecutionPolicy Bypass -File install.ps1)
 # ============================================================
@@ -9,13 +9,13 @@ $Dir  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Data = Join-Path $env:LOCALAPPDATA $App
 $Bin  = Join-Path $Data 'bin'
 
-function Step($t) { Write-Host ""; Write-Host "[$script:n] $t" -ForegroundColor Red; $script:n++ }
+function Step($t) { Write-Host ""; Write-Host "[$script:n] $t" -ForegroundColor Cyan; $script:n++ }
 function Ok($t)   { Write-Host "     ■ $t" -ForegroundColor Gray }
 function Warn($t) { Write-Host "     !! $t" -ForegroundColor Yellow }
 $script:n = 1
 
 Write-Host ""
-Write-Host "   A R A S A K A   B L A C K W A L L" -ForegroundColor Red
+Write-Host "   Miragem" -ForegroundColor Cyan
 Write-Host "   Maquinas virtuais" -ForegroundColor DarkGray
 
 if (-not (Test-Path (Join-Path $Dir 'arasaka_blackwall\app.py'))) { throw "Arquivos do app nao encontrados em $Dir" }
@@ -79,20 +79,23 @@ if (-not ($up -split ';' | Where-Object { $_ -eq $Bin })) {
 
 # atalhos
 $ws = New-Object -ComObject WScript.Shell
-$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Arasaka Blackwall.lnk'
-$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Arasaka Blackwall.lnk'
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Miragem.lnk'
+$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Miragem.lnk'
+foreach ($d in @('Programs', 'Desktop')) {   # o atalho de antes do nome novo
+    Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath($d)) 'Arasaka Blackwall.lnk')
+}
 foreach ($lnk in @($menu, $desk)) {
     $s = $ws.CreateShortcut($lnk)
     $s.TargetPath = $pyw
     $s.Arguments = "`"$launch`""
     $s.WorkingDirectory = $env:USERPROFILE
     if (Test-Path $ico) { $s.IconLocation = $ico }
-    $s.Description = 'Arasaka Blackwall - Maquinas virtuais'
+    $s.Description = 'Miragem - Maquinas virtuais'
     $s.Save()
 }
 Ok "atalhos no Menu Iniciar e na Area de Trabalho"
 
 Write-Host ""
-Write-Host " ■ INSTALACAO CONCLUIDA" -ForegroundColor Red
-Write-Host "   Abra 'Arasaka Blackwall' no Menu Iniciar."
+Write-Host " ■ Pronto" -ForegroundColor Cyan
+Write-Host "   Abra 'Miragem' no Menu Iniciar."
 Write-Host ""

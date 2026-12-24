@@ -1,5 +1,5 @@
 """
-ARASAKA BLACKWALL // ponto de entrada.
+Miragem: ponto de entrada.
 
   arasaka-blackwall                 abre a interface
   arasaka-blackwall --start SLUG    liga uma VM direto (atalhos)
@@ -15,7 +15,7 @@ def main() -> int:
         cfg = core.Config()
         vm = core.get_vm(cfg, args[1])
         if not vm:
-            print(f"VM '{args[1]}' nao encontrada", file=sys.stderr)
+            print(f"VM '{args[1]}' não encontrada", file=sys.stderr)
             return 1
         err = core.start_vm(cfg, vm)
         if err:
