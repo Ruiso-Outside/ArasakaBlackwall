@@ -1,5 +1,5 @@
 # Publica uma versão quando uma tag vX.Y.Z é enviada (git tag v1.2.3 && git push origin v1.2.3).
-# A Arasaka Central lê os Releases deste repositório e oferece a atualização sozinha.
+# A Central lê os Releases deste repositório e oferece a atualização sozinha.
 name: Release
 on:
   push:
@@ -32,4 +32,4 @@ jobs:
       - name: Cria o Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "ARASAKA BLACKWALL $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "Máquinas virtuais $GITHUB_REF_NAME" --generate-notes

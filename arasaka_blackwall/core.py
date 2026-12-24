@@ -1,5 +1,5 @@
 """
-ARASAKA BLACKWALL // nucleo.
+Máquinas virtuais: nucleo.
 
 Maquinas virtuais com QEMU + KVM (o mesmo motor usado pelo GNOME Boxes e
 pelo virt-manager), sem daemon: cada VM e uma pasta com vm.json, disco
@@ -21,13 +21,28 @@ from dataclasses import dataclass
 from pathlib import Path
 
 APP_ID = "arasaka-blackwall"
-APP_NAME = "ARASAKA BLACKWALL"
+APP_NAME = "Máquinas virtuais"
 VERSION = "1.1.0"
 
 DEMO = os.environ.get("ARASAKA_BLACKWALL_DEMO") == "1"
 
 _home = os.environ.get("ARASAKA_BLACKWALL_HOME")
 HOME = Path(_home) if _home else Path.home()
+
+
+def save_text(path: Path, text: str):
+    """Grava ao lado e so entao troca: se o PC desligar no meio, o arquivo antigo continua inteiro."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    try:
+        os.replace(tmp, path)
+    except PermissionError:              # Windows: outro programa esta lendo o arquivo neste instante
+        path.write_text(text, encoding="utf-8")
+        tmp.unlink(missing_ok=True)
 
 
 def _config_home() -> Path:
@@ -203,8 +218,7 @@ class Config:
 
     def __setitem__(self, k, v):
         self.data[k] = v
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
+        save_text(self.path, json.dumps(self.data, indent=2, ensure_ascii=False))
 
     @property
     def vm_dir(self) -> Path:
@@ -227,14 +241,14 @@ class Profile:
 
 
 PROFILES = {
-    "win11": Profile("win11", "WINDOWS 11", "windows", 4, 8192, 80, True, True, True,
+    "win11": Profile("win11", "Windows 11", "windows", 4, 8192, 80, True, True, True,
                      "TPM 2.0 + Secure Boot ativados. Disco NVMe e rede Intel funcionam sem drivers extras."),
-    "win10": Profile("win10", "WINDOWS 10", "windows", 4, 6144, 64, True, False, False,
+    "win10": Profile("win10", "Windows 10", "windows", 4, 6144, 64, True, False, False,
                      "UEFI, disco NVMe e rede Intel: o instalador reconhece tudo sozinho."),
-    "linux": Profile("linux", "LINUX", "linux", 4, 4096, 40, True, False, False,
+    "linux": Profile("linux", "Linux", "linux", 4, 4096, 40, True, False, False,
                      "Ubuntu, Zorin, Fedora, Mint, Debian, Arch... Dispositivos VirtIO (mais rapidos)."),
-    "other": Profile("other", "OUTRO", "other", 2, 2048, 32, False, False, False,
-                     "BIOS legado e hardware generico: para sistemas antigos ou incomuns."),
+    "other": Profile("other", "Outro", "other", 2, 2048, 32, False, False, False,
+                     "BIOS legado e hardware genérico: para sistemas antigos ou incomuns."),
 }
 
 ISO_LINKS = [
@@ -299,8 +313,7 @@ class VM:
     shot_path = property(lambda self: self.path / "screen.ppm")
 
     def save(self):
-        self.path.mkdir(parents=True, exist_ok=True)
-        (self.path / "vm.json").write_text(json.dumps(self.meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        save_text(self.path / "vm.json", json.dumps(self.meta, indent=2, ensure_ascii=False))
 
     def summary(self) -> str:
         m = self.meta
@@ -445,7 +458,7 @@ def create_vm(cfg: Config, name: str, profile: str, cpus: int, ram: int, disk_gb
     if uefi:
         fw = find_ovmf(secureboot)
         if fw is None:
-            raise RuntimeError("Firmware UEFI (OVMF) nao encontrado. Instale o pacote 'ovmf' na aba SISTEMA.")
+            raise RuntimeError("Firmware UEFI (OVMF) não encontrado. Instale o pacote 'ovmf' na aba Sistema.")
         if not DEMO:
             shutil.copyfile(fw[1], vm.vars_path)
     if tpm:
@@ -456,7 +469,8 @@ def create_vm(cfg: Config, name: str, profile: str, cpus: int, ram: int, disk_gb
             vm.disk.write_bytes(b"")
         else:
             r = subprocess.run([qemu_img_exe(cfg), "create", "-q", "-f", "qcow2", "-o", "lazy_refcounts=on",
-                                str(vm.disk), f"{disk_gb}G"], capture_output=True, text=True)
+                                str(vm.disk), f"{disk_gb}G"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
             if r.returncode != 0:
                 shutil.rmtree(vm.path, ignore_errors=True)
                 raise RuntimeError(r.stderr.strip() or "qemu-img falhou")
@@ -468,7 +482,8 @@ def disk_info(cfg: Config, path: Path) -> dict:
         return {"format": "qcow2", "virtual-size": 80 * 1024 ** 3, "actual-size": 23 * 1024 ** 3}
     try:
         r = subprocess.run([qemu_img_exe(cfg), "info", "--output=json", "-U", str(path)],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, timeout=10,
+                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         return json.loads(r.stdout) if r.returncode == 0 else {}
     except Exception:
         return {}
@@ -477,7 +492,8 @@ def disk_info(cfg: Config, path: Path) -> dict:
 def resize_disk(cfg: Config, vm: VM, new_gb: int) -> str:
     if DEMO:
         return ""
-    r = subprocess.run([qemu_img_exe(cfg), "resize", str(vm.disk), f"{new_gb}G"], capture_output=True, text=True)
+    r = subprocess.run([qemu_img_exe(cfg), "resize", str(vm.disk), f"{new_gb}G"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     return r.stderr.strip() if r.returncode else ""
 
 
@@ -659,17 +675,17 @@ def start_vm(cfg: Config, vm: VM) -> str:
         vm.save()
         return ""
     if not shutil.which(qemu_exe(cfg)):
-        return f"QEMU nao encontrado ({cfg['qemu']}). Instale pela aba SISTEMA."
+        return f"QEMU não encontrado ({cfg['qemu']}). Instale pela aba SISTEMA."
     if not vm.disk.exists():
-        return f"Disco nao encontrado: {vm.disk}"
+        return f"Disco não encontrado: {vm.disk}"
     for f in (vm.qmp_path, vm.pid_path, vm.tpm_sock):
         f.unlink(missing_ok=True)
     if vm.meta.get("tpm"):
         if WIN:
-            return ("Esta VM usa TPM 2.0, que o QEMU para Windows nao emula (nao ha swtpm). Desligue o TPM nas "
-                    "configuracoes da VM; para instalar o Windows 11 sem TPM, use a chave BypassTPMCheck no instalador.")
+            return ("Esta VM usa TPM 2.0, que o QEMU para Windows não emula (não há swtpm). Desligue o TPM nas "
+                    "configurações da VM; para instalar o Windows 11 sem TPM, use a chave BypassTPMCheck no instalador.")
         if not shutil.which("swtpm"):
-            return "Esta VM usa TPM 2.0 mas o 'swtpm' nao esta instalado (aba SISTEMA)."
+            return "Esta VM usa TPM 2.0 mas o 'swtpm' não está instalado (aba Sistema)."
         vm.tpm_dir.mkdir(exist_ok=True)
         subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={vm.tpm_dir}",
                           "--ctrl", f"type=unixio,path={_e(vm.tpm_sock)}", "--terminate",
@@ -694,7 +710,7 @@ def start_vm(cfg: Config, vm: VM) -> str:
             return ""
         if _log_has_error(vm):
             break
-    return "A VM nao iniciou. Ultimas linhas do log:\n" + tail(vm.log_path, 8)
+    return "A VM não iniciou. Últimas linhas do log:\n" + tail(vm.log_path, 8)
 
 
 def _log_has_error(vm: VM) -> bool:
@@ -771,7 +787,7 @@ def open_viewer(vm: VM) -> str:
     if not sock.exists():
         return "A janela desta VM e do tipo GTK: ela fica aberta enquanto a VM estiver ligada."
     if not shutil.which("remote-viewer"):
-        return "remote-viewer (virt-viewer) nao instalado."
+        return "remote-viewer (virt-viewer) não instalado."
     subprocess.Popen(["remote-viewer", f"spice+unix://{sock}", "--title", vm.name],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return ""
@@ -876,7 +892,8 @@ def snapshots(cfg: Config, vm: VM) -> list[dict]:
             {"name": "instalacao-limpa", "date": "2026-11-18 05:40", "size": "0 B"}])
     if not str(vm.disk).endswith(".qcow2") or not vm.disk.exists():
         return []
-    r = subprocess.run([qemu_img_exe(cfg), "snapshot", "-l", "-U", str(vm.disk)], capture_output=True, text=True)
+    r = subprocess.run([qemu_img_exe(cfg), "snapshot", "-l", "-U", str(vm.disk)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     out = []
     for line in r.stdout.splitlines()[2:]:
         parts = line.split()
@@ -900,9 +917,10 @@ def snapshot_cmd(cfg: Config, vm: VM, action: str, name: str) -> str:
             lst[:] = [s for s in lst if s["name"] != name]
         return ""
     if not str(vm.disk).endswith(".qcow2"):
-        return "Snapshots so funcionam com disco qcow2."
+        return "Snapshots só funcionam com disco qcow2."
     flag = {"create": "-c", "apply": "-a", "delete": "-d"}[action]
-    r = subprocess.run([qemu_img_exe(cfg), "snapshot", flag, name, str(vm.disk)], capture_output=True, text=True)
+    r = subprocess.run([qemu_img_exe(cfg), "snapshot", flag, name, str(vm.disk)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     return r.stderr.strip() if r.returncode else ""
 
 
@@ -941,46 +959,46 @@ def cpu_virt() -> str:
 def system_checks(cfg: Config) -> list[Check]:
     if DEMO:
         return [
-            Check("virt", "VIRTUALIZACAO DA CPU", True, "AMD-V · 16 nucleos · 32 GB RAM"),
-            Check("kvm", "KVM", True, "/dev/kvm acessivel (aceleracao por hardware)"),
+            Check("virt", "Virtualização da CPU", True, "AMD-V · 16 núcleos · 32 GB RAM"),
+            Check("kvm", "KVM", True, "/dev/kvm acessível (aceleração por hardware)"),
             Check("qemu", "QEMU", True, "QEMU emulator version 8.2.2"),
-            Check("ovmf", "FIRMWARE UEFI + SECURE BOOT", True, "OVMF 4M (Microsoft keys)"),
-            Check("swtpm", "TPM 2.0 (WINDOWS 11)", True, "swtpm 0.7.3"),
-            Check("spice", "VISUALIZADOR SPICE", True, "remote-viewer 11.0", optional=True),
-            Check("smb", "PASTA COMPARTILHADA (SAMBA)", False, "opcional: compartilhar pastas com a VM", "smb",
+            Check("ovmf", "Firmware UEFI e Secure Boot", True, "OVMF 4M (Microsoft keys)"),
+            Check("swtpm", "TPM 2.0 (Windows 11)", True, "swtpm 0.7.3"),
+            Check("spice", "Visualizador SPICE", True, "remote-viewer 11.0", optional=True),
+            Check("smb", "Pasta compartilhada (Samba)", False, "opcional: compartilhar pastas com a VM", "smb",
                   optional=True),
         ]
     if WIN:
         return windows_checks(cfg)
     checks = []
     v = cpu_virt()
-    checks.append(Check("virt", "VIRTUALIZACAO DA CPU", bool(v),
-                        f"{v} · {host_cpus()} nucleos · {host_ram_mb() // 1024} GB RAM" if v else
+    checks.append(Check("virt", "Virtualização da CPU", bool(v),
+                        f"{v} · {host_cpus()} núcleos · {host_ram_mb() // 1024} GB RAM" if v else
                         "VT-x/AMD-V desligado: ative na BIOS/UEFI do PC (SVM ou Intel Virtualization)"))
     if Path("/dev/kvm").exists():
         acc = os.access("/dev/kvm", os.R_OK | os.W_OK)
-        checks.append(Check("kvm", "KVM", acc, "/dev/kvm acessivel (aceleracao por hardware)" if acc else
-                            "sem permissao: adicione seu usuario ao grupo kvm e entre de novo", None if acc else "kvm"))
+        checks.append(Check("kvm", "KVM", acc, "/dev/kvm acessível (aceleração por hardware)" if acc else
+                            "sem permissão: adicione seu usuário ao grupo kvm e entre de novo", None if acc else "kvm"))
     else:
-        checks.append(Check("kvm", "KVM", False, "modulo KVM ausente (sem virtualizacao a VM fica muito lenta)",
+        checks.append(Check("kvm", "KVM", False, "módulo KVM ausente (sem virtualização a VM fica muito lenta)",
                             "qemu"))
     q = shutil.which(qemu_exe(cfg))
     qv = _run([qemu_exe(cfg), "--version"])[1].splitlines()[0] if q else ""
-    checks.append(Check("qemu", "QEMU", bool(q) and bool(shutil.which(qemu_img_exe(cfg))), qv or "nao instalado",
+    checks.append(Check("qemu", "QEMU", bool(q) and bool(shutil.which(qemu_img_exe(cfg))), qv or "não instalado",
                         None if q else "qemu"))
     fw = find_ovmf(True) or find_ovmf(False)
-    checks.append(Check("ovmf", "FIRMWARE UEFI + SECURE BOOT", bool(find_ovmf(True)),
-                        Path(fw[0]).name if fw else "OVMF nao instalado", None if find_ovmf(True) else "qemu"))
+    checks.append(Check("ovmf", "Firmware UEFI e Secure Boot", bool(find_ovmf(True)),
+                        Path(fw[0]).name if fw else "OVMF não instalado", None if find_ovmf(True) else "qemu"))
     sw = shutil.which("swtpm")
-    checks.append(Check("swtpm", "TPM 2.0 (WINDOWS 11)", bool(sw),
-                        _run(["swtpm", "--version"])[1].splitlines()[0][:60] if sw else "swtpm nao instalado",
+    checks.append(Check("swtpm", "TPM 2.0 (Windows 11)", bool(sw),
+                        _run(["swtpm", "--version"])[1].splitlines()[0][:60] if sw else "swtpm não instalado",
                         None if sw else "qemu"))
     rv = shutil.which("remote-viewer")
-    checks.append(Check("spice", "VISUALIZADOR SPICE", bool(rv),
-                        "remote-viewer (copiar/colar e USB)" if rv else "opcional: area de transferencia e USB",
+    checks.append(Check("spice", "Visualizador SPICE", bool(rv),
+                        "remote-viewer (copiar/colar e USB)" if rv else "opcional: área de transferência e USB",
                         None if rv else "spice", optional=True))
     sm = shutil.which("smbd") or Path("/usr/sbin/smbd").exists()
-    checks.append(Check("smb", "PASTA COMPARTILHADA (SAMBA)", bool(sm),
+    checks.append(Check("smb", "Pasta compartilhada (Samba)", bool(sm),
                         "smbd instalado" if sm else "opcional: compartilhar pastas com a VM",
                         None if sm else "smb", optional=True))
     return checks
@@ -991,15 +1009,15 @@ def windows_checks(cfg: Config) -> list[Check]:
     q = Path(qemu_exe(cfg)).is_file()
     qv = _run([qemu_exe(cfg), "--version"])[1].splitlines()[0] if q else ""
     return [
-        Check("virt", "VIRTUALIZACAO DA CPU", bool(v), f"{v} · {host_cpus()} nucleos · {host_ram_mb() // 1024} GB RAM" if v else
+        Check("virt", "Virtualização da CPU", bool(v), f"{v} · {host_cpus()} núcleos · {host_ram_mb() // 1024} GB RAM" if v else
               "VT-x/AMD-V desligado: ative na BIOS/UEFI do PC (SVM ou Intel Virtualization)"),
-        Check("kvm", "PLATAFORMA DO HIPERVISOR (WHPX)", whpx_ok(),
-              "aceleracao por hardware ligada" if whpx_ok() else "desligada: sem ela a VM fica muito lenta (pede reiniciar o PC)",
+        Check("kvm", "Plataforma do hipervisor (WHPX)", whpx_ok(),
+              "aceleração por hardware ligada" if whpx_ok() else "desligada: sem ela a VM fica muito lenta (pede reiniciar o PC)",
               None if whpx_ok() else "whpx"),
-        Check("qemu", "QEMU", q and Path(qemu_img_exe(cfg)).is_file(), qv or "nao instalado", None if q else "qemu"),
-        Check("ovmf", "FIRMWARE UEFI + SECURE BOOT", bool(find_ovmf(True)),
+        Check("qemu", "QEMU", q and Path(qemu_img_exe(cfg)).is_file(), qv or "não instalado", None if q else "qemu"),
+        Check("ovmf", "Firmware UEFI e Secure Boot", bool(find_ovmf(True)),
               Path(find_ovmf(True)[0]).name if find_ovmf(True) else "vem junto com o QEMU", None if find_ovmf(True) else "qemu"),
-        Check("swtpm", "TPM 2.0 (WINDOWS 11)", False, "o QEMU para Windows nao emula TPM: use o BypassTPMCheck", optional=True),
+        Check("swtpm", "TPM 2.0 (Windows 11)", False, "o QEMU para Windows não emula TPM: use o BypassTPMCheck", optional=True),
     ]
 
 

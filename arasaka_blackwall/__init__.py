@@ -1,1 +1,1 @@
-"""ARASAKA BLACKWALL: maquinas virtuais Windows e Linux (QEMU/KVM) com tema Arasaka."""
+"""Máquinas virtuais: maquinas virtuais Windows e Linux (QEMU/KVM)."""
