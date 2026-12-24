@@ -456,7 +456,8 @@ def create_vm(cfg: Config, name: str, profile: str, cpus: int, ram: int, disk_gb
             vm.disk.write_bytes(b"")
         else:
             r = subprocess.run([qemu_img_exe(cfg), "create", "-q", "-f", "qcow2", "-o", "lazy_refcounts=on",
-                                str(vm.disk), f"{disk_gb}G"], capture_output=True, text=True)
+                                str(vm.disk), f"{disk_gb}G"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
             if r.returncode != 0:
                 shutil.rmtree(vm.path, ignore_errors=True)
                 raise RuntimeError(r.stderr.strip() or "qemu-img falhou")
@@ -468,7 +469,8 @@ def disk_info(cfg: Config, path: Path) -> dict:
         return {"format": "qcow2", "virtual-size": 80 * 1024 ** 3, "actual-size": 23 * 1024 ** 3}
     try:
         r = subprocess.run([qemu_img_exe(cfg), "info", "--output=json", "-U", str(path)],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, timeout=10,
+                           encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
         return json.loads(r.stdout) if r.returncode == 0 else {}
     except Exception:
         return {}
@@ -477,7 +479,8 @@ def disk_info(cfg: Config, path: Path) -> dict:
 def resize_disk(cfg: Config, vm: VM, new_gb: int) -> str:
     if DEMO:
         return ""
-    r = subprocess.run([qemu_img_exe(cfg), "resize", str(vm.disk), f"{new_gb}G"], capture_output=True, text=True)
+    r = subprocess.run([qemu_img_exe(cfg), "resize", str(vm.disk), f"{new_gb}G"], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     return r.stderr.strip() if r.returncode else ""
 
 
@@ -876,7 +879,8 @@ def snapshots(cfg: Config, vm: VM) -> list[dict]:
             {"name": "instalacao-limpa", "date": "2026-11-18 05:40", "size": "0 B"}])
     if not str(vm.disk).endswith(".qcow2") or not vm.disk.exists():
         return []
-    r = subprocess.run([qemu_img_exe(cfg), "snapshot", "-l", "-U", str(vm.disk)], capture_output=True, text=True)
+    r = subprocess.run([qemu_img_exe(cfg), "snapshot", "-l", "-U", str(vm.disk)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     out = []
     for line in r.stdout.splitlines()[2:]:
         parts = line.split()
@@ -902,7 +906,8 @@ def snapshot_cmd(cfg: Config, vm: VM, action: str, name: str) -> str:
     if not str(vm.disk).endswith(".qcow2"):
         return "Snapshots só funcionam com disco qcow2."
     flag = {"create": "-c", "apply": "-a", "delete": "-d"}[action]
-    r = subprocess.run([qemu_img_exe(cfg), "snapshot", flag, name, str(vm.disk)], capture_output=True, text=True)
+    r = subprocess.run([qemu_img_exe(cfg), "snapshot", flag, name, str(vm.disk)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
     return r.stderr.strip() if r.returncode else ""
 
 
