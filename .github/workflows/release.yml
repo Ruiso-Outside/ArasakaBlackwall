@@ -32,4 +32,4 @@ jobs:
       - name: Cria o Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" out/* --title "Miragem $GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" out/* --title "Máquinas virtuais $GITHUB_REF_NAME" --generate-notes

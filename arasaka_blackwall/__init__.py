@@ -1,1 +1,1 @@
-"""Miragem: maquinas virtuais Windows e Linux (QEMU/KVM)."""
+"""Máquinas virtuais: maquinas virtuais Windows e Linux (QEMU/KVM)."""

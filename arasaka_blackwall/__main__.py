@@ -1,5 +1,5 @@
 """
-Miragem: ponto de entrada.
+Máquinas virtuais: ponto de entrada.
 
   arasaka-blackwall                 abre a interface
   arasaka-blackwall --start SLUG    liga uma VM direto (atalhos)

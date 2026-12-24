@@ -1,9 +1,8 @@
 """
-Miragem: interface (PySide6 / Qt 6).
+Máquinas virtuais: interface (PySide6 / Qt 6).
 """
 from __future__ import annotations
 
-import math
 import sys
 import time
 from pathlib import Path
@@ -19,11 +18,11 @@ from . import core
 from . import fx
 from .core import APP_NAME, VERSION, VM, Config
 from .kit import (ACCENT, ACCENT_HI, BG0, BG1, BG2, FG, FONTS, LINE, MUTED, SOFT, WARN, BaseDialog, Indicator, Page,
-                  Panel, SidebarBrand, StatusCard, button, fade, font, glow, label, load_fonts, logo_pixmap, mix,
+                  Panel, SidebarBrand, StatusCard, button, fade, font, label, load_fonts, logo_pixmap, mix, relief,
                   qss, stylesheet, toast_style)
 
 EXTRA_QSS = qss("""
-QPlainTextEdit#log { background: #0c2630; border: 1px solid #1d4753; color: #c0d3ce; }
+QPlainTextEdit#log { background: #07070f; border: 1px solid #19192d; color: #a9aabd; }
 QPushButton::menu-indicator { image: none; width: 0; }
 """)
 
@@ -90,7 +89,7 @@ class ScreenView(QWidget):
         r = QRectF(x0, y0, w, h)
         lit = self.state != "stopped"
         clip = QPainterPath()
-        clip.addRoundedRect(r, 18, 18)
+        clip.addRoundedRect(r, 8, 8)
         p.save()
         p.setClipPath(clip)
         p.fillRect(r, BG0)
@@ -99,26 +98,17 @@ class ScreenView(QWidget):
             p.drawImage(QPointF(x0 + (w - sc.width()) / 2, y0 + (h - sc.height()) / 2), sc)
             if self.state == "paused":
                 p.fillRect(r, fade(BG0, .65))
-        else:   # um lago pequeno: a lanterna apagada espera a maquina ligar
-            cx, shore = x0 + w / 2, y0 + h * .60
-            p.fillRect(QRectF(x0, y0, w, shore - y0), mix(BG0, ACCENT, .16 if lit else .06))
-            glow(p, cx, y0 + h * .34, h * .5, ACCENT, .5 if lit else .12)
-            for k in range(5):
-                half = w * (.09 - k * .012) + 4 * math.sin(self.t * .08 + k)
-                p.setPen(QPen(fade(ACCENT, (.5 if lit else .2) - k * .035), 2.4, Qt.SolidLine, Qt.RoundCap))
-                p.drawLine(QPointF(cx - half, shore + 8 + k * h * .022), QPointF(cx + half, shore + 8 + k * h * .022))
-            size = int(h * .36)
-            p.setOpacity(1 if lit else .45)
-            p.drawPixmap(QPointF(cx - size / 2, y0 + h * .16 + 2 * math.sin(self.t * .05)), logo_pixmap(size))
-            p.setOpacity(1)
+        else:   # sem imagem: relevo de pontos e o nome do sistema
+            relief(p, r, self.t * .01 if lit else 0)
+            p.fillRect(r, fade(BG0, .45 if lit else .7))
             p.setFont(font("brand", int(h * .085)))
             p.setPen(FG)
-            p.drawText(QRectF(x0, y0 + h * .74, w, h * .12), Qt.AlignCenter, self.glyph)
+            p.drawText(QRectF(x0, y0 + h * .40, w, h * .12), Qt.AlignCenter, self.glyph)
             p.setFont(font("ui", max(13, int(h * .048))))
             p.setPen(SOFT)
             msg = {"stopped": "Máquina desligada", "paused": "Execução suspensa",
                    "running": "A imagem está na janela da máquina"}[self.state]
-            p.drawText(QRectF(x0, y0 + h * .86, w, h * .08), Qt.AlignCenter, msg)
+            p.drawText(QRectF(x0, y0 + h * .53, w, h * .08), Qt.AlignCenter, msg)
         p.restore()
         p.setBrush(Qt.NoBrush)
         p.setPen(QPen(fade(ACCENT, .8) if lit else LINE, 1.4))
@@ -184,7 +174,7 @@ class ProfileCard(Panel):
         p.setRenderHint(QPainter.Antialiasing)
         W = self.width()
         p.setFont(font("brand", 27))
-        p.setPen(ACCENT if self.selected else FG)
+        p.setPen(ACCENT_HI if self.selected else FG)
         p.drawText(QRectF(0, 14, W, 40), Qt.AlignCenter, GLYPH[self.key])
         p.setFont(font("ui", 16))
         p.setPen(FG)
@@ -245,7 +235,7 @@ class MachinesPage(Page):
         body.addLayout(left)
 
         self.right = QStackedWidget()
-        empty = Panel(radius=16)
+        empty = Panel(radius=8)
         el = QVBoxLayout(empty)
         el.setContentsMargins(40, 40, 40, 40)
         el.addStretch()
@@ -307,7 +297,7 @@ class MachinesPage(Page):
 
         cols = QHBoxLayout()
         cols.setSpacing(14)
-        media = Panel(radius=14)
+        media = Panel(radius=8)
         ml = QVBoxLayout(media)
         ml.setContentsMargins(16, 12, 16, 12)
         ml.addWidget(label("Mídia (CD/DVD)", "section"))
@@ -321,7 +311,7 @@ class MachinesPage(Page):
         ml.addLayout(mr)
         cols.addWidget(media, 1)
 
-        snap = Panel(radius=14)
+        snap = Panel(radius=8)
         sl = QVBoxLayout(snap)
         sl.setContentsMargins(16, 12, 16, 12)
         sl.addWidget(label("Estados guardados", "section"))
@@ -371,7 +361,7 @@ class MachinesPage(Page):
             it.setData(Qt.UserRole, vm.slug)
             it.setIcon(QIcon(logo_pixmap(22)))
             if st != "stopped":
-                it.setForeground(ACCENT)
+                it.setForeground(ACCENT_HI)
             f = it.font()
             f.setBold(True)
             it.setFont(f)
@@ -701,7 +691,7 @@ class NewPage(Page):
         self.lay.addWidget(self.note)
 
         self.lay.addWidget(label("Instalador", "section"))
-        box = Panel(radius=14)
+        box = Panel(radius=8)
         f = QFormLayout(box)
         f.setContentsMargins(20, 16, 20, 16)
         f.setSpacing(12)
@@ -724,7 +714,7 @@ class NewPage(Page):
         self.lay.addWidget(box)
 
         self.lay.addWidget(label("Hardware", "section"))
-        hw = Panel(radius=14)
+        hw = Panel(radius=8)
         g = QGridLayout(hw)
         g.setContentsMargins(20, 16, 20, 16)
         g.setHorizontalSpacing(18)
@@ -747,7 +737,7 @@ class NewPage(Page):
         self.lay.addWidget(hw)
 
         self.lay.addWidget(label("Opções", "section"))
-        op = Panel(radius=14)
+        op = Panel(radius=8)
         ol = QGridLayout(op)
         ol.setContentsMargins(20, 16, 20, 16)
         ol.setVerticalSpacing(10)
@@ -877,15 +867,15 @@ class SystemPage(Page):
         self.log.setMaximumHeight(160)
         self.log.setPlaceholderText("saída das instalações aparece aqui")
         self.lay.addWidget(self.log)
-        info = Panel(radius=14, fill=BG1)
+        info = Panel(radius=8, fill=BG1)
         il = QVBoxLayout(info)
         il.setContentsMargins(20, 14, 20, 14)
         il.addWidget(label("Como funciona", "section"))
         il.addWidget(label(
-            "No Windows a Miragem usa o QEMU com a Plataforma do Hipervisor do Windows (WHPX): a VM roda direto "
+            "No Windows o Máquinas virtuais usa o QEMU com a Plataforma do Hipervisor do Windows (WHPX): a VM roda direto "
             "no processador. Ligar a plataforma pede administrador e reiniciar o PC. O QEMU para Windows não tem "
             "TPM nem SPICE: a janela da VM é a do próprio QEMU." if core.WIN else
-            "A Miragem usa o QEMU com KVM, a mesma tecnologia do GNOME Boxes e do virt-manager: a VM roda "
+            "O Máquinas virtuais usa o QEMU com KVM, a mesma tecnologia do GNOME Boxes e do virt-manager: a VM roda "
             "direto no processador, com desempenho perto do nativo. Depois de instalar, encerre a sessão e "
             "entre de novo para a permissão do KVM valer.", "muted", wrap=True))
         self.lay.addWidget(info)
@@ -928,9 +918,9 @@ class SystemPage(Page):
 # ================================================================ pagina: configuracoes
 class SettingsPage(Page):
     def __init__(self, win):
-        super().__init__(win, "Configurações", "Preferências da Miragem", f"versão {VERSION}")
+        super().__init__(win, "Configurações", "Preferências do Máquinas virtuais", f"versão {VERSION}")
         cfg = win.cfg
-        box = Panel(radius=14)
+        box = Panel(radius=8)
         form = QFormLayout(box)
         form.setContentsMargins(22, 20, 22, 20)
         form.setSpacing(14)
@@ -952,7 +942,7 @@ class SettingsPage(Page):
         pv.toggled.connect(lambda v: self._set("preview", v))
         form.addRow("", pv)
         self.lay.addWidget(box)
-        about = Panel(radius=14, fill=BG1)
+        about = Panel(radius=8, fill=BG1)
         al = QVBoxLayout(about)
         al.setContentsMargins(22, 18, 22, 18)
         al.addWidget(label(f"{APP_NAME}  v{VERSION}", None, 18, True))
@@ -1072,7 +1062,7 @@ def main(argv: list[str] | None = None):
     app.setStyleSheet(stylesheet() + EXTRA_QSS)
     app.setWindowIcon(QIcon(str(core.ASSETS / "arasaka-blackwall.svg")))
     win = MainWindow(Config())
-    # lanterna, água e abertura; sem a abertura nas prévias
+    # rodapé, movimento e abertura; sem a abertura nas prévias
     fx.install(win, name=APP_NAME, icon=core.ASSETS / "arasaka-blackwall.svg", boot=not any(a.startswith("--screenshot=") for a in argv))
     win.show()
     shot = next((a.split("=", 1)[1] for a in argv if a.startswith("--screenshot=")), None)

@@ -1,9 +1,9 @@
-# Miragem
+# Máquinas virtuais
 
 Gerenciador de **máquinas virtuais** para Linux. Roda **Windows 10, Windows 11
 e distribuições Linux** dentro de janelas no seu Zorin OS.
 
-A Miragem não é um hipervisor novo. Ela usa o **QEMU + KVM**, o mesmo motor do GNOME Boxes e do
+O Máquinas virtuais não é um hipervisor novo. Ela usa o **QEMU + KVM**, o mesmo motor do GNOME Boxes e do
 virt-manager: a VM roda direto no processador, com desempenho perto do nativo.
 
 | Peça | Função |
@@ -84,7 +84,7 @@ Para remover: `powershell -ExecutionPolicy Bypass -File uninstall.ps1` (os seus 
   `smb://10.0.2.4/qemu` (Linux). Precisa do Samba no PC.
 - **Disco existente:** a opção "Usar um disco virtual existente" aceita discos do VirtualBox (.vdi),
   do VMware (.vmdk) e do Hyper-V (.vhdx).
-- As VMs continuam ligadas mesmo se você fechar a Miragem. Reabra o app para controlá-las.
+- As VMs continuam ligadas mesmo se você fechar o Máquinas virtuais. Reabra o app para controlá-las.
 
 ## Linha de comando
 

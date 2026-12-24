@@ -1,5 +1,5 @@
 ﻿# ============================================================
-#   Miragem: instalador Windows
+#   Máquinas virtuais: instalador Windows
 #   Uso:  clique duas vezes em install.bat
 #         (ou: powershell -ExecutionPolicy Bypass -File install.ps1)
 # ============================================================
@@ -15,7 +15,7 @@ function Warn($t) { Write-Host "     !! $t" -ForegroundColor Yellow }
 $script:n = 1
 
 Write-Host ""
-Write-Host "   Miragem" -ForegroundColor Cyan
+Write-Host "   Máquinas virtuais" -ForegroundColor Cyan
 Write-Host "   Maquinas virtuais" -ForegroundColor DarkGray
 
 if (-not (Test-Path (Join-Path $Dir 'arasaka_blackwall\app.py'))) { throw "Arquivos do app nao encontrados em $Dir" }
@@ -79,8 +79,8 @@ if (-not ($up -split ';' | Where-Object { $_ -eq $Bin })) {
 
 # atalhos
 $ws = New-Object -ComObject WScript.Shell
-$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Miragem.lnk'
-$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Miragem.lnk'
+$menu = Join-Path ([Environment]::GetFolderPath('Programs')) 'Máquinas virtuais (Central).lnk'
+$desk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Máquinas virtuais (Central).lnk'
 foreach ($d in @('Programs', 'Desktop')) {   # o atalho de antes do nome novo
     Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path ([Environment]::GetFolderPath($d)) 'Arasaka Blackwall.lnk')
 }
@@ -90,12 +90,12 @@ foreach ($lnk in @($menu, $desk)) {
     $s.Arguments = "`"$launch`""
     $s.WorkingDirectory = $env:USERPROFILE
     if (Test-Path $ico) { $s.IconLocation = $ico }
-    $s.Description = 'Miragem - Maquinas virtuais'
+    $s.Description = 'Máquinas virtuais - Maquinas virtuais'
     $s.Save()
 }
 Ok "atalhos no Menu Iniciar e na Area de Trabalho"
 
 Write-Host ""
 Write-Host " ■ Pronto" -ForegroundColor Cyan
-Write-Host "   Abra 'Miragem' no Menu Iniciar."
+Write-Host "   Abra 'Máquinas virtuais' no Menu Iniciar."
 Write-Host ""

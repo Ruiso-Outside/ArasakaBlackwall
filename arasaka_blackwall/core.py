@@ -1,5 +1,5 @@
 """
-Miragem: nucleo.
+Máquinas virtuais: nucleo.
 
 Maquinas virtuais com QEMU + KVM (o mesmo motor usado pelo GNOME Boxes e
 pelo virt-manager), sem daemon: cada VM e uma pasta com vm.json, disco
@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 APP_ID = "arasaka-blackwall"
-APP_NAME = "Miragem"
+APP_NAME = "Máquinas virtuais"
 VERSION = "1.1.0"
 
 DEMO = os.environ.get("ARASAKA_BLACKWALL_DEMO") == "1"
